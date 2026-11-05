@@ -1,11 +1,11 @@
 {
-    "name": "foc_app",
-    "short_name": "foc_app",
+    "name": "云上飞扬",
+    "short_name": "云上飞扬",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#000000",
     "theme_color": "#000000",
-    "description": "A new Flutter project.",
+    "description": "云上飞扬 - 飞扬俱乐部服务平台",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

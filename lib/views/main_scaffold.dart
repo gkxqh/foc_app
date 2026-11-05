@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../core/layout/window_class.dart';
 import '../core/theme/app_theme.dart';
+import '../providers/auth_provider.dart';
+import '../providers/navigation_provider.dart';
 import 'activity/activity_page.dart';
+import 'home/claim_plaza_page.dart';
 import 'home/home_page.dart';
 import 'profile/profile_page.dart';
+import 'toolbox/toolbox_page.dart';
 
 class MainScaffold extends StatefulWidget {
   const MainScaffold({super.key});
@@ -30,8 +35,6 @@ class _MainScaffoldState extends State<MainScaffold>
     end: 1.0,
   ).animate(CurvedAnimation(parent: _fadeController, curve: Curves.easeOut));
 
-  final List<Widget> _pages = const [HomePage(), ActivityPage(), ProfilePage()];
-
   @override
   void dispose() {
     _fadeController.dispose();
@@ -45,11 +48,36 @@ class _MainScaffoldState extends State<MainScaffold>
     _fadeController.forward(from: 0);
   }
 
+  Widget _buildPage(String id) {
+    switch (id) {
+      case 'home':
+        return const HomePage();
+      case 'plaza':
+        return const ClaimPlazaPage();
+      case 'toolbox':
+        return const ToolboxPage();
+      case 'activity':
+        return const ActivityPage();
+      case 'profile':
+        return const ProfilePage();
+      default:
+        return const HomePage();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    // 宽屏（折叠屏展开/平板/横屏 ≥600dp）切侧边导航：
-    // 固定 68dp 底栏在横屏会吃掉约 1/4 高度，列表可视行数骤减
     final wide = useSideNavigation(context);
+    final auth = context.watch<AuthProvider>();
+    final nav = context.watch<NavigationProvider>();
+    final visibleItems = nav.getVisibleItems(auth.isTechnician);
+
+    // 若当前索引超出可见列表范围（如某页面被隐藏或身份切换），自动矫正
+    if (_currentIndex >= visibleItems.length) {
+      _currentIndex = visibleItems.isEmpty ? 0 : visibleItems.length - 1;
+    }
+
+    final pages = visibleItems.map((item) => _buildPage(item.id)).toList();
 
     return Scaffold(
       body: Row(
@@ -63,39 +91,28 @@ class _MainScaffoldState extends State<MainScaffold>
                 onDestinationSelected: _selectTab,
                 labelType: NavigationRailLabelType.all,
                 indicatorColor: AppTheme.primaryBlue.withValues(alpha: 0.15),
-                destinations: const [
-                  NavigationRailDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(
-                      Icons.home_rounded,
-                      color: AppTheme.primaryBlue,
-                    ),
-                    label: Text('首页'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.local_activity_outlined),
-                    selectedIcon: Icon(
-                      Icons.local_activity_rounded,
-                      color: AppTheme.primaryBlue,
-                    ),
-                    label: Text('活动'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.person_outline_rounded),
-                    selectedIcon: Icon(
-                      Icons.person_rounded,
-                      color: AppTheme.primaryBlue,
-                    ),
-                    label: Text('我的'),
-                  ),
-                ],
+                destinations: visibleItems
+                    .map(
+                      (item) => NavigationRailDestination(
+                        icon: Icon(item.icon),
+                        selectedIcon: Icon(
+                          item.selectedIcon,
+                          color: AppTheme.primaryBlue,
+                        ),
+                        label: Text(item.label),
+                      ),
+                    )
+                    .toList(),
               ),
             ),
           if (wide) const VerticalDivider(width: 1, thickness: 1),
           Expanded(
             child: FadeTransition(
               opacity: _fade,
-              child: IndexedStack(index: _currentIndex, children: _pages),
+              child: IndexedStack(
+                index: _currentIndex,
+                children: pages,
+              ),
             ),
           ),
         ],
@@ -106,32 +123,18 @@ class _MainScaffoldState extends State<MainScaffold>
               selectedIndex: _currentIndex,
               onDestinationSelected: _selectTab,
               indicatorColor: AppTheme.primaryBlue.withValues(alpha: 0.15),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(
-                    Icons.home_rounded,
-                    color: AppTheme.primaryBlue,
-                  ),
-                  label: '首页',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.local_activity_outlined),
-                  selectedIcon: Icon(
-                    Icons.local_activity_rounded,
-                    color: AppTheme.primaryBlue,
-                  ),
-                  label: '活动',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.person_outline_rounded),
-                  selectedIcon: Icon(
-                    Icons.person_rounded,
-                    color: AppTheme.primaryBlue,
-                  ),
-                  label: '我的',
-                ),
-              ],
+              destinations: visibleItems
+                  .map(
+                    (item) => NavigationDestination(
+                      icon: Icon(item.icon),
+                      selectedIcon: Icon(
+                        item.selectedIcon,
+                        color: AppTheme.primaryBlue,
+                      ),
+                      label: item.label,
+                    ),
+                  )
+                  .toList(),
             ),
     );
   }

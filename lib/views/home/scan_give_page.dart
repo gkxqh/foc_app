@@ -19,7 +19,7 @@ import 'give_order_page.dart';
 /// 3. 待登录设备出码页的 `[fylogin];session_id` 登录码（所有已登录用户，确认后授权该设备登录）
 /// 支持实时相机扫描、相册图片二维码识别与手动输入转单码
 class ScanGivePage extends StatefulWidget {
-  const ScanGivePage({super.key, this.title = '扫码接单'});
+  const ScanGivePage({super.key, this.title = '扫一扫'});
 
   final String title;
 

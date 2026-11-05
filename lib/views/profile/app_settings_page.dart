@@ -14,6 +14,7 @@ import '../common/app_snackbar.dart';
 import '../common/page_insets.dart';
 import 'about_page.dart';
 import 'developer_options_page.dart';
+import 'nav_settings_page.dart';
 
 /// 软件设置：界面外观（主题模式、文字大小、应用图标）与关于信息。
 /// 偏好持久化在本地，仅影响本设备。
@@ -207,7 +208,7 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
       body: ListView(
         padding: pageListPadding(context),
         children: [
-          _groupTitle('界面设置'),
+          _groupTitle('界面与外观'),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.lg),
@@ -253,7 +254,7 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                           label: Text(
                             ThemeProvider.textScaleLabels[i],
                             style: TextStyle(
-                              fontSize: 12 + i * 1.5, // 档位示意：越靠右字越大
+                              fontSize: 12 + i * 1.5,
                             ),
                           ),
                         ),
@@ -328,108 +329,141 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          _groupTitle('应用图标'),
+          const SizedBox(height: AppSpacing.md),
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _canSwitchIcon
-                        ? '选择桌面图标的样式，切换后桌面可能需要几秒刷新'
-                        : '当前平台暂不支持应用内切换图标',
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(
+                    Icons.dashboard_customize_outlined,
+                    color: AppTheme.primaryBlue,
+                  ),
+                  title: const Text('底栏菜单编辑'),
+                  subtitle: Text(
+                    '自定义底栏图标位置、顺序及显示/隐藏',
                     style: AppText.captionSm.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  // 每行两个；奇数个选项时末位用空位填充，避免最后一项被拉伸占满整行
-                  Column(
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const NavSettingsPage()),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (var i = 0; i < _iconOptions.length; i += 2)
-                        Row(
-                          children: [
-                            for (final option in _iconOptions.sublist(
-                              i,
-                              i + 2 > _iconOptions.length
-                                  ? _iconOptions.length
-                                  : i + 2,
-                            ))
-                              Expanded(
-                                child: _buildIconOption(context, option),
-                              ),
-                            if (_iconOptions.length - i == 1)
-                              const Expanded(child: SizedBox.shrink()),
-                          ],
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.app_shortcut_rounded,
+                            color: AppTheme.primaryBlue,
+                            size: 20,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          const Text('应用图标', style: AppText.titleSm),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _canSwitchIcon
+                            ? '选择桌面图标样式，切换后桌面可能需要几秒刷新'
+                            : '当前平台暂不支持应用内切换图标',
+                        style: AppText.captionSm.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
+                      ),
+                      const SizedBox(height: 14),
+                      Column(
+                        children: [
+                          for (var i = 0; i < _iconOptions.length; i += 2)
+                            Row(
+                              children: [
+                                for (final option in _iconOptions.sublist(
+                                  i,
+                                  i + 2 > _iconOptions.length
+                                      ? _iconOptions.length
+                                      : i + 2,
+                                ))
+                                  Expanded(
+                                    child: _buildIconOption(context, option),
+                                  ),
+                                if (_iconOptions.length - i == 1)
+                                  const Expanded(child: SizedBox.shrink()),
+                              ],
+                            ),
+                        ],
+                      ),
                     ],
                   ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _groupTitle('登录'),
-          Card(
-            child: SwitchListTile(
-              value: _rememberLogin,
-              onChanged: (v) async {
-                setState(() => _rememberLogin = v);
-                await context.read<AuthProvider>().setRememberEnabled(v);
-              },
-              title: const Text('记住登录状态'),
-              subtitle: Text(
-                _rememberLogin
-                    ? '退出登录后，30 天内在本机重新打开无需验证码；已保存账号可在登录页快速切换'
-                    : '已关闭：已保存账号将被清空，退出后需重新验证码登录',
-                style: AppText.captionSm.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-              ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          _groupTitle('关于'),
+          _groupTitle('通用与系统'),
           Card(
             clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: const Icon(
-                Icons.info_outline_rounded,
-                color: AppTheme.primaryBlue,
-              ),
-              title: const Text('关于云上飞扬'),
-              subtitle: Text(_version.isEmpty ? '查看版本与项目信息' : '版本 $_version'),
-              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AboutPage()),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _groupTitle('开发者'),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: Icon(
-                Icons.developer_mode_rounded,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              title: const Text('开发者选项'),
-              subtitle: const Text('诊断信息与实验功能'),
-              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const DeveloperOptionsPage(),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  value: _rememberLogin,
+                  onChanged: (v) async {
+                    setState(() => _rememberLogin = v);
+                    await context.read<AuthProvider>().setRememberEnabled(v);
+                  },
+                  title: const Text('记住登录状态'),
+                  subtitle: Text(
+                    _rememberLogin
+                        ? '30 天内重新打开免验证码，可快速切换账号'
+                        : '已关闭：退出后需重新验证码登录',
+                    style: AppText.captionSm.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                );
-              },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.info_outline_rounded,
+                    color: AppTheme.primaryBlue,
+                  ),
+                  title: const Text('关于云上飞扬'),
+                  subtitle: Text(_version.isEmpty ? '查看版本与项目信息' : '版本 $_version'),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AboutPage()),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.developer_mode_rounded,
+                    color: AppTheme.primaryBlue,
+                  ),
+                  title: const Text('开发者选项'),
+                  subtitle: const Text('诊断信息与实验功能'),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const DeveloperOptionsPage(),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.sm),

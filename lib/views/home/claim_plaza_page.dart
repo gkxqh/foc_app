@@ -236,40 +236,49 @@ class _ClaimPlazaPageState extends State<ClaimPlazaPage> {
         AppSpacing.lg,
         AppSpacing.sm,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            // 必须保持默认裁剪：手机窄屏下标签放不下会溢出，若关闭裁剪
-            // 会直接绘制到右侧排序按钮上造成重叠
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final campus in campusOptions)
-                    Padding(
-                      padding: const EdgeInsets.only(right: AppSpacing.sm),
-                      child: ChoiceChip(
-                        label: Text(campus),
-                        selected: plaza.campusFilter == campus,
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => plaza.setCampus(campus),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 640;
+          final campusChips = SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final campus in campusOptions)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: ChoiceChip(
+                      label: Text(
+                        campus,
+                        maxLines: 1,
+                        softWrap: false,
                       ),
+                      selected: plaza.campusFilter == campus,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => plaza.setCampus(campus),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          SegmentedButton<PlazaSortMode>(
+          );
+
+          final sortSegmentedButton = SegmentedButton<PlazaSortMode>(
             segments: const [
               ButtonSegment(
                 value: PlazaSortMode.waitLongest,
-                label: Text('等待最久'),
+                label: Text(
+                  '等待最久',
+                  maxLines: 1,
+                  softWrap: false,
+                ),
               ),
               ButtonSegment(
                 value: PlazaSortMode.newestFirst,
-                label: Text('最新'),
+                label: Text(
+                  '最新',
+                  maxLines: 1,
+                  softWrap: false,
+                ),
               ),
             ],
             selected: {plaza.sortMode},
@@ -280,8 +289,45 @@ class _ClaimPlazaPageState extends State<ClaimPlazaPage> {
             ),
             onSelectionChanged: (selection) =>
                 plaza.setSortMode(selection.first),
-          ),
-        ],
+          );
+
+          if (isWide) {
+            return Row(
+              children: [
+                Expanded(child: campusChips),
+                const SizedBox(width: AppSpacing.md),
+                sortSegmentedButton,
+              ],
+            );
+          }
+
+          // 窄屏（手机端）：校区标签独占一行横滑，完整露出所有校区（不被腰斩遮挡）；
+          // 下方展示当前工单数量与排序模式切换，彻底防止“等待最久”错误换行与挤压。
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              campusChips,
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    '待接工单 (${plaza.visibleTickets.length})',
+                    style: AppText.caption.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  sortSegmentedButton,
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -380,47 +426,55 @@ class _ClaimPlazaPageState extends State<ClaimPlazaPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: 4,
                   children: [
-                    if (ticket.isUrgent) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.warningOrange.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(AppRadius.badge),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.priority_high_rounded,
-                              size: 12,
-                              color: AppTheme.warningOrange,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (ticket.isUrgent) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: 2,
                             ),
-                            const SizedBox(width: 2),
-                            Text(
-                              '加急',
-                              style: AppText.captionSm.copyWith(
-                                color: AppTheme.warningOrange,
-                                fontWeight: FontWeight.bold,
-                              ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.warningOrange.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(AppRadius.badge),
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                    ],
-                    if (wait != null)
-                      Text(
-                        '已等待 $wait',
-                        style: AppText.captionSm.copyWith(
-                          color: AppTheme.getStatusColor('Repairing'),
-                        ),
-                      ),
-                    const Spacer(),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.priority_high_rounded,
+                                  size: 12,
+                                  color: AppTheme.warningOrange,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  '加急',
+                                  style: AppText.captionSm.copyWith(
+                                    color: AppTheme.warningOrange,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                        ],
+                        if (wait != null)
+                          Text(
+                            '已等待 $wait',
+                            style: AppText.captionSm.copyWith(
+                              color: AppTheme.getStatusColor('Repairing'),
+                            ),
+                          ),
+                      ],
+                    ),
                     Text(
                       ticket.createTime,
                       style: AppText.captionSm.copyWith(
@@ -756,7 +810,7 @@ class _ClaimPlazaPageState extends State<ClaimPlazaPage> {
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: 8,
-            runSpacing: 0,
+            runSpacing: 8,
             children: [
               for (final option in options)
                 FilterChip(

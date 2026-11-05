@@ -217,7 +217,7 @@ class _HomePageState extends State<HomePage> {
               onPressed: () async {
                 final changed = await Navigator.push<bool>(
                   context,
-                  MaterialPageRoute(builder: (_) => const ScanGivePage()),
+                  MaterialPageRoute(builder: (_) => const ScanGivePage(title: '扫一扫')),
                 );
                 if (changed == true && mounted) {
                   _refreshData();
@@ -648,23 +648,31 @@ class _HomePageState extends State<HomePage> {
               runSpacing: 8,
               children: [
                 const Text('技术员英雄榜', style: AppText.title),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: ['总榜', '江安', '望江'].map((tab) {
-                    final isSelected = config.selectedCampusTab == tab;
-                    return Padding(
-                      padding: const EdgeInsets.only(left: 6.0),
-                      child: ChoiceChip(
-                        label: Text(tab),
-                        selected: isSelected,
-                        // M3 默认选中带勾选标记（宽 20px+），切换时新旧标记动画
-                        // 不同步会让行宽中途回落：临界宽度下标题行在 1/2 排间
-                        // 反复翻转（榜单跳动闪烁），选中态由底色高亮已足够区分
-                        showCheckmark: false,
-                        onSelected: (_) => config.setCampusTab(tab),
-                      ),
-                    );
-                  }).toList(),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: ['总榜', '江安', '望江'].map((tab) {
+                      final isSelected = config.selectedCampusTab == tab;
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 6.0),
+                        child: ChoiceChip(
+                          label: Text(
+                            tab,
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
+                          selected: isSelected,
+                          // M3 默认选中带勾选标记（宽 20px+），切换时新旧标记动画
+                          // 不同步会让行宽中途回落：临界宽度下标题行在 1/2 排间
+                          // 反复翻转（榜单跳动闪烁），选中态由底色高亮已足够区分
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => config.setCampusTab(tab),
+                        ),
+                      );
+                    }).toList(),
+                  ),
                 ),
               ],
             ),
