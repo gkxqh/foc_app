@@ -32,6 +32,7 @@ class _ActivityPageState extends State<ActivityPage> {
   bool _wasLoggedIn = false;
   bool _didInitialFetch = false;
   String? _loadError; // 非空表示本次加载失败，需与“确实没有活动”的空态区分
+  bool _needsLogin = false; // 未登录：活动列表接口需要登录态，显示引导而非错误
   int? _registeringEventId; // 正在提交报名的活动 id，防止重复提交
 
   final List<String> _departmentList = ["维修部", "研发部", "行政部", "设计部", "流媒部"];
@@ -53,14 +54,25 @@ class _ActivityPageState extends State<ActivityPage> {
       _fetchEvents();
     } else if (isLoggedIn != _wasLoggedIn) {
       _wasLoggedIn = isLoggedIn;
-      if (isLoggedIn) {
-        _fetchEvents();
-      }
+      _fetchEvents();
     }
   }
 
   Future<void> _fetchEvents() async {
+    // 活动列表接口要求登录态：未登录直接显示引导，不发必然 401 的请求
+    // （401 会触发全局“登录已过期”清理与提示，此处静默降级为引导页）
+    if (!context.read<AuthProvider>().isLoggedIn) {
+      if (!mounted) return;
+      setState(() {
+        _needsLogin = true;
+        _events = [];
+        _loadError = null;
+        _isLoading = false;
+      });
+      return;
+    }
     setState(() {
+      _needsLogin = false;
       _isLoading = true;
       _loadError = null;
     });
@@ -187,7 +199,42 @@ class _ActivityPageState extends State<ActivityPage> {
         child: RefreshIndicator(
           onRefresh: _fetchEvents,
           // 与首页/历史工单统一：加载占位用骨架屏而非全屏转圈
-          child: _isLoading
+          child: _needsLogin
+              ? ListView(
+                  children: [
+                    const SizedBox(height: 80),
+                    EmptyState(
+                      icon: Icons.lock_person_rounded,
+                      image: 'assets/illustrations/fy_q.png',
+                      title: '登录后查看社团活动',
+                      minHeight: 240,
+                      action: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const LoginPage()),
+                          );
+                          // 返回后 didChangeDependencies 检测登录态变化会自动重拉
+                        },
+                        icon: const Icon(Icons.login_rounded),
+                        label: const Text('去登录'),
+                      ),
+                    ),
+                    // 首页同款大修入口卡：放在「去登录」按钮下方
+                    const SizedBox(height: AppSpacing.xxxl),
+                    OverhaulEntryCard(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const OverhaulHomePage(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                )
+              : _isLoading
               ? const SkeletonList(
                   variant: SkeletonVariant.activity,
                   itemCount: 3,

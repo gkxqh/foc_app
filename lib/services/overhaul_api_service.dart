@@ -496,6 +496,15 @@ class OverhaulApiService {
   // ===== 工单（值班/管理侧） =====
 
   /// 通用订单列表：status / limit / activity_id / q / order_no / trash 组合
+  /// 当前进行中的大修活动(服务端口径:is_current=1 且 status='active')。
+  /// staff 与 technician 会话均可查询;无进行中活动时 success=true 且 data=null。
+  /// 技术员探测用它替代「工单上的历史活动名」——历史工单不代表当前活动。
+  Future<ApiResponse<Map<String, dynamic>>> activityCurrent({
+    OverhaulSessionKind kind = OverhaulSessionKind.technician,
+  }) {
+    return get<Map<String, dynamic>>('activity.current', kind: kind);
+  }
+
   Future<ApiResponse<Map<String, dynamic>>> listOrders(
     Map<String, String> params, {
     OverhaulSessionKind kind = OverhaulSessionKind.staff,

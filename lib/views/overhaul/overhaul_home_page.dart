@@ -12,7 +12,51 @@ import 'admin/admin_page.dart';
 import 'duty/duty_login_page.dart';
 import 'duty/workbench_page.dart';
 import 'owner_query_page.dart';
+import '../auth/login_page.dart';
 import 'tech/tech_workbench_page.dart';
+
+/// 技术员工作台统一入口(大修主页卡片与 Tab 自动进入共用):
+/// 主 App 已登录 → 直接自动绑定并进入;
+/// 主 App 未登录 → 弹主 App 登录页,登录完成后自动继续绑定并进入。
+Future<void> enterOverhaulTechWorkbench(BuildContext context) async {
+  final overhaul = context.read<OverhaulProvider>();
+  final auth = context.read<AuthProvider>();
+  await overhaul.setDefaultRole('tech');
+  if (!context.mounted) return;
+
+  Future<void> bindAndEnter() async {
+    final res = await overhaul.technicianAutoLogin();
+    if (!context.mounted) return;
+    if (res.success) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const TechWorkbenchPage()),
+      );
+      return;
+    }
+    // 非技术员账号（403）不保留身份记忆；其余原因保留以便登录后自动进入
+    if (res.statusCode == 403) {
+      await overhaul.resetDefaultRole();
+      if (!context.mounted) return;
+    }
+    showAppSnackBar(
+      context,
+      res.message ?? '自动绑定失败，请稍后重试',
+      type: SnackBarType.error,
+    );
+  }
+
+  if (auth.user != null) {
+    await bindAndEnter();
+    return;
+  }
+  // 主 App 未登录：弹出登录页（登录页登录成功后自行 pop，此处接续）
+  await Navigator.of(context).push(
+    MaterialPageRoute(builder: (_) => const LoginPage()),
+  );
+  if (!context.mounted) return;
+  if (context.read<AuthProvider>().user == null) return; // 用户未完成登录
+  await bindAndEnter();
+}
 
 /// 大修主页（身份选择页）：
 /// 当前活动横幅 → 身份二选一（技术员/现场值班，大按钮）→ 更多服务
@@ -27,8 +71,6 @@ class OverhaulHomePage extends StatefulWidget {
 }
 
 class _OverhaulHomePageState extends State<OverhaulHomePage> {
-  bool _techBinding = false; // 技术员自动绑定进行中
-
   @override
   void initState() {
     super.initState();
@@ -43,6 +85,9 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
     final overhaul = context.watch<OverhaulProvider>();
     final tech = overhaul.technician;
     final staff = overhaul.staff;
+    // 技术员身份依赖主 App 登录(自动绑定);主 App 未登录时不显示徽章,
+    // 点击将引导弹主 App 登录页。值班/管理员会话独立,不受影响。
+    final appLoggedIn = context.watch<AuthProvider>().user != null;
 
     return Scaffold(
       appBar: AppBar(title: const Text('飞扬大修')),
@@ -60,16 +105,18 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
               icon: Icons.engineering_rounded,
               color: AppTheme.primaryBlue,
               title: '我是技术员',
-              badgeText: tech != null ? '已登录：${tech.displayName}' : null,
-              busy: _techBinding,
-              onTap: () => _enterTechWorkbench(tech != null),
+              badgeText: tech != null && appLoggedIn
+                  ? '已登录：${tech.displayName}'
+                  : null,
+              busy: overhaul.techBinding,
+              onTap: () => enterOverhaulTechWorkbench(context),
             ),
             const SizedBox(height: AppSpacing.md),
             _RoleCard(
               icon: Icons.military_tech_rounded,
               color: AppTheme.warningOrange,
               title: '我是现场值班',
-              badgeText: staff != null ? '已登录：${staff.displayName}' : null,
+              badgeText: staff != null ? '已登录' : null,
               onTap: _enterDuty,
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -91,6 +138,7 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
                     icon: Icons.admin_panel_settings_rounded,
                     color: const Color(0xFF8E6BB1),
                     title: '管理后台',
+                    badgeText: staff?.role == 'admin' ? '已登录' : null,
                     onTap: () => _navigate(
                       context,
                       staff?.role == 'admin'
@@ -157,48 +205,6 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => page),
     );
-  }
-
-  /// 技术员工作台：已绑定直接进；未绑定时凭主 App 登录态自动绑定
-  /// （2026-11-28 起免口令，不再提供手动登录页）。
-  Future<void> _enterTechWorkbench(bool loggedIn) async {
-    final overhaul = context.read<OverhaulProvider>();
-    final auth = context.read<AuthProvider>();
-    await overhaul.setDefaultRole('tech');
-    if (!mounted) return;
-    if (loggedIn) {
-      _navigate(context, const TechWorkbenchPage());
-      return;
-    }
-    if (auth.user == null) {
-      showAppSnackBar(
-        context,
-        '请先登录云上飞扬账号，技术员身份将自动绑定',
-        type: SnackBarType.info,
-      );
-      return;
-    }
-    setState(() => _techBinding = true);
-    try {
-      final res = await overhaul.technicianAutoLogin();
-      if (!mounted) return;
-      if (res.success) {
-        _navigate(context, const TechWorkbenchPage());
-        return;
-      }
-      // 非技术员账号（403）不保留身份记忆；其余原因保留以便登录后自动进入
-      if (res.statusCode == 403) {
-        await overhaul.resetDefaultRole();
-        if (!mounted) return;
-      }
-      showAppSnackBar(
-        context,
-        res.message ?? '自动绑定失败，请稍后重试',
-        type: SnackBarType.error,
-      );
-    } finally {
-      if (mounted) setState(() => _techBinding = false);
-    }
   }
 
   /// 现场值班：点击即记忆身份；staff 会话有效直接进，否则进值班码登录页
@@ -285,7 +291,7 @@ class _ActivityBanner extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            overhaul.currentActivityLine ?? '暂无进行中的大修活动',
+            overhaul.currentActivityName ?? '暂无进行中的大修活动',
             style: AppText.heading.copyWith(color: Colors.white),
           ),
         ],
@@ -402,11 +408,13 @@ class _MinorCard extends StatelessWidget {
     required this.color,
     required this.title,
     required this.onTap,
+    this.badgeText,
   });
 
   final IconData icon;
   final Color color;
   final String title;
+  final String? badgeText;
   final VoidCallback onTap;
 
   @override
@@ -445,6 +453,25 @@ class _MinorCard extends StatelessWidget {
               Expanded(
                 child: Text(title, style: AppText.title),
               ),
+              if (badgeText != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.accentColor.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(AppRadius.badge),
+                  ),
+                  child: Text(
+                    badgeText!,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.accentColor,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

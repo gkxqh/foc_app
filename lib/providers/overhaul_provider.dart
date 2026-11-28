@@ -20,7 +20,6 @@ class OverhaulProvider extends ChangeNotifier {
 
   // 当前活动（值班/管理员探测，或技术员工单里的活动名）
   String? _currentActivityName;
-  String? _currentActivityLine;
   bool? _hasCurrentActivity; // null = 尚未探测
 
   // 大修身份记忆(2026-11-28):'tech' / 'duty' / null。
@@ -29,6 +28,7 @@ class OverhaulProvider extends ChangeNotifier {
   String? _defaultRoleActivity; // 绑定的是活动名(统一口径,见 probe)
   String? _currentActivityKey; // 当前活动名(活动变化失效比对用)
   bool _roleAutoEntryUsed = false; // 冷启动后仅自动进入一次,返回选择页后不再强推
+  bool _techBinding = false; // 技术员自动绑定进行中(含弹主 App 登录页前)
 
   // 技术员工单缓存
   List<OverhaulOrder> _techOrders = [];
@@ -54,12 +54,18 @@ class OverhaulProvider extends ChangeNotifier {
   bool get isAdmin => staff?.role == 'admin';
 
   String? get currentActivityName => _currentActivityName;
-  String? get currentActivityLine => _currentActivityLine;
   bool? get hasCurrentActivity => _hasCurrentActivity;
 
   String? get defaultRole => _defaultRole;
   bool get roleAutoEntryUsed => _roleAutoEntryUsed;
   void markRoleAutoEntryUsed() => _roleAutoEntryUsed = true;
+
+  bool get techBinding => _techBinding;
+  void setTechBinding(bool v) {
+    if (_techBinding == v) return;
+    _techBinding = v;
+    notifyListeners();
+  }
 
   /// 自动进入决策(冷启动后首次进入大修 Tab / 打开大修主页时判定一次):
   /// - tech/duty 会话可用 → 直接进对应工作台
@@ -154,50 +160,36 @@ class OverhaulProvider extends ChangeNotifier {
   /// 探测当前活动：优先管理员/值班 dashboard.stats，其次技术员最新工单活动名。
   /// 无凭据时不探测（hasCurrentActivity 保持 null，卡片走常显兜底）。
   Future<void> probeCurrentActivity() async {
-    final staff0 = _auth?.staff;
-    if (staff0 != null) {
+    // 优先:值班/管理员会话下 dashboard.stats 顺带返回当前活动与统计
+    if (_auth?.staff != null) {
       final res = await _api.dashboardStats();
       if (res.success && res.data != null) {
         _currentActivityKey = res.data!.activityName;
-        _applyActivity(res.data!.activityLine, res.data!.hasActivity);
+        _applyActivity(res.data!.activityName, res.data!.hasActivity);
         notifyListeners();
         return;
       }
-      // 值班探测失败（无当前活动）不标记 false——可能仅是请求失败
+      // 值班探测失败不标记——可能仅是请求失败,走统一兜底重查
     }
-    final tech = _auth?.technician;
-    if (tech != null) {
-      final res = await _api.technicianOrders();
-      if (res.success && res.data != null) {
-        final orders = (res.data!['orders'] as List?)
-                ?.whereType<Map>()
-                .map((e) => OverhaulOrder.fromJson(e.cast<String, dynamic>()))
-                .toList() ??
-            const <OverhaulOrder>[];
-        final pool = (res.data!['pool'] as List?)
-                ?.whereType<Map>()
-                .map((e) => OverhaulOrder.fromJson(e.cast<String, dynamic>()))
-                .toList() ??
-            const <OverhaulOrder>[];
-        _techOrders = orders;
-        _techPool = pool;
-        _lastTechLoad = DateTime.now();
-        // 有本活动工单即视为活动进行中（历史单也来自最近活动）
-        final name = orders.isNotEmpty
-            ? orders.first.activityName
-            : (pool.isNotEmpty ? pool.first.activityName : null);
-        _currentActivityKey = name;
-        _applyActivity(name, name != null && name.isNotEmpty);
-        notifyListeners();
-        return;
-      }
+    // 统一兜底:activity.current 免认证可查(未登录/技术员/会话失效均可),
+    // 确保未登录状态也能显示当前活动(2026-11-28 用户实测纠正)
+    final actRes = await _api.activityCurrent(
+      kind: _auth?.technician != null
+          ? OverhaulSessionKind.technician
+          : OverhaulSessionKind.none,
+    );
+    if (actRes.success) {
+      final name = actRes.data?['name']?.toString();
+      _currentActivityKey = (name != null && name.isNotEmpty) ? name : null;
+      _applyActivity(_currentActivityKey, _currentActivityKey != null);
+      notifyListeners();
+      return;
     }
-    // 持有凭据但探测失败（会话失效且无凭据可重登）时保持现状
+    // 探测失败(网络等)保持现状不更新,避免误清身份记忆
   }
 
-  void _applyActivity(String? line, bool has) {
-    _currentActivityLine = line;
-    _currentActivityName = has ? line : null;
+  void _applyActivity(String? name, bool has) {
+    _currentActivityName = has ? name : null;
     _hasCurrentActivity = has;
   }
 

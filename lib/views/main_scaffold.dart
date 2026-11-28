@@ -13,7 +13,7 @@ import '../providers/overhaul_provider.dart';
 import 'activity/activity_page.dart';
 import 'home/claim_plaza_page.dart';
 import 'home/home_page.dart';
-import 'overhaul/overhaul_home_page.dart';
+import 'overhaul/overhaul_home_page.dart' show OverhaulHomePage, enterOverhaulTechWorkbench;
 import 'overhaul/tech/tech_workbench_page.dart';
 import 'overhaul/duty/workbench_page.dart';
 import 'profile/profile_page.dart';
@@ -21,6 +21,16 @@ import 'toolbox/toolbox_page.dart';
 
 class MainScaffold extends StatefulWidget {
   const MainScaffold({super.key});
+
+  /// 跨组件 Tab 切换注册:供大修入口卡等「按 id 跳 Tab」使用。
+  /// 返回 false 表示目标 Tab 当前不可见(调用方自行降级为独立页面)。
+  static bool Function(String tabId)? _tabSwitcher;
+
+  static bool trySwitchToTab(String tabId) {
+    final switcher = _tabSwitcher;
+    if (switcher == null) return false;
+    return switcher(tabId);
+  }
 
   @override
   State<MainScaffold> createState() => _MainScaffoldState();
@@ -43,9 +53,29 @@ class _MainScaffoldState extends State<MainScaffold>
   ).animate(CurvedAnimation(parent: _fadeController, curve: Curves.easeOut));
 
   @override
+  void initState() {
+    super.initState();
+    MainScaffold._tabSwitcher = _switchToTab;
+  }
+
+  @override
   void dispose() {
+    MainScaffold._tabSwitcher = null;
     _fadeController.dispose();
     super.dispose();
+  }
+
+  /// 按 Tab id 切换;目标 Tab 隐藏时返回 false(调用方降级)
+  bool _switchToTab(String tabId) {
+    final auth = context.read<AuthProvider>();
+    final visible = context
+        .read<NavigationProvider>()
+        .getVisibleItems(auth.isTechnician);
+    final idx = visible.indexWhere((item) => item.id == tabId);
+    if (idx == -1) return false;
+    if (idx == _currentIndex) return true;
+    _selectTab(idx);
+    return true;
   }
 
   void _selectTab(int idx) {
@@ -80,29 +110,8 @@ class _MainScaffoldState extends State<MainScaffold>
           type: SnackBarType.warning,
         );
       case OverhaulAutoEnter.needTechBind:
-        if (context.read<AuthProvider>().user == null) {
-          showAppSnackBar(
-            context,
-            '请先登录云上飞扬账号，技术员身份将自动绑定',
-            type: SnackBarType.info,
-          );
-          return;
-        }
-        final res = await overhaul.technicianAutoLogin();
-        if (!mounted) return;
-        if (res.success) {
-          _pushOverhaulPage(const TechWorkbenchPage());
-          return;
-        }
-        if (res.statusCode == 403) {
-          await overhaul.resetDefaultRole();
-          if (!mounted) return;
-        }
-        showAppSnackBar(
-          context,
-          res.message ?? '自动绑定失败，请稍后重试',
-          type: SnackBarType.error,
-        );
+        // 主 App 未登录:弹登录页,登录完成后自动继续绑定并进入工作台
+        await enterOverhaulTechWorkbench(context);
       case OverhaulAutoEnter.none:
         break;
     }

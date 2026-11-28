@@ -442,7 +442,7 @@ class _LoginPageState extends State<LoginPage> {
               TextButton.icon(
                 onPressed: _openQrLogin,
                 icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                label: const Text('已有登录设备？扫码登录，免短信验证'),
+                label: const Text('已有登录设备？扫码登录'),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   minimumSize: const Size(0, 36),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../providers/auth_provider.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../providers/overhaul_provider.dart';
 import '../admin/admin_login_page.dart';
@@ -18,7 +20,10 @@ class DutyLoginPage extends StatefulWidget {
 class _DutyLoginPageState extends State<DutyLoginPage> {
   final _formKey = GlobalKey<FormState>();
   final _codeController = TextEditingController();
-  bool _remember = true; // 「保存登录状态」默认勾选，延续历史行为
+  // 「保存登录状态」默认勾选；但主 App 未登录(共享/游客设备)时
+  // 强制不保存凭据且不显示复选框，避免下次启动自动进入值班台
+  late final bool _appLoggedIn = context.read<AuthProvider>().user != null;
+  bool _remember = true;
   bool _submitting = false;
   String? _error;
 
@@ -37,7 +42,7 @@ class _DutyLoginPageState extends State<DutyLoginPage> {
     try {
       final res = await context.read<OverhaulProvider>().staffShiftLogin(
             _codeController.text.trim(),
-            persist: _remember,
+            persist: _appLoggedIn && _remember,
           );
       if (!mounted) return;
       if (res.success) {
@@ -96,20 +101,21 @@ class _DutyLoginPageState extends State<DutyLoginPage> {
                     (v == null || v.trim().isEmpty) ? '请输入值班码' : null,
                 onFieldSubmitted: (_) => _submit(),
               ),
-              CheckboxListTile(
-                value: _remember,
-                onChanged: (v) => setState(() => _remember = v ?? true),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('保存登录状态'),
-                // 勾选(默认)不显示说明；取消勾选时提示后果
-                subtitle: _remember
-                    ? null
-                    : Text(
-                        '仅本次有效，退出 App 后需重新登录',
-                        style: AppText.captionSm,
-                      ),
-              ),
+              if (_appLoggedIn)
+                CheckboxListTile(
+                  value: _remember,
+                  onChanged: (v) => setState(() => _remember = v ?? true),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('保存登录状态'),
+                  // 勾选(默认)不显示说明；取消勾选时提示后果
+                  subtitle: _remember
+                      ? null
+                      : Text(
+                          '仅本次有效，退出 App 后需重新登录',
+                          style: AppText.captionSm,
+                        ),
+                ),
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 Text(
