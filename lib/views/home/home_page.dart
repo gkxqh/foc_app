@@ -19,6 +19,8 @@ import '../../providers/update_provider.dart';
 import '../auth/login_page.dart';
 import '../auth/register_page.dart';
 import '../common/update_dialog.dart';
+import '../overhaul/overhaul_home_page.dart';
+import '../overhaul/widgets/overhaul_entry_card.dart';
 import 'annual_summary_page.dart';
 import 'announcement_page.dart';
 import 'claim_plaza_page.dart';
@@ -327,6 +329,16 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(height: AppSpacing.xxxl),
+          // 大修活动入口：未登录也可用机主查询，卡片智能显隐
+          OverhaulEntryCard(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const OverhaulHomePage()),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.lg),
           ElevatedButton.icon(
             onPressed: () {
               Navigator.push(
@@ -521,6 +533,16 @@ class _HomePageState extends State<HomePage> {
         children: [
           if (config.showAnnouncement) _buildAnnouncementBanner(config),
           _buildTicketErrorBanner(ticketProvider),
+          // 飞扬大修活动入口（活动空窗期对持凭据用户自动隐藏）
+          OverhaulEntryCard(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const OverhaulHomePage()),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
           if (!config.repairFlag) ...[
             Container(
               padding: const EdgeInsets.all(AppSpacing.xl),
@@ -614,6 +636,16 @@ class _HomePageState extends State<HomePage> {
         children: [
           if (config.showAnnouncement) _buildAnnouncementBanner(config),
           _buildTicketErrorBanner(ticketProvider),
+          // 飞扬大修活动入口（活动空窗期对持凭据用户自动隐藏）
+          OverhaulEntryCard(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const OverhaulHomePage()),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
           if (activeList.isNotEmpty) ...[
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

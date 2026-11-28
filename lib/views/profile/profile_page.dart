@@ -199,8 +199,8 @@ class ProfilePage extends StatelessWidget {
                     title: const Text('扫一扫'),
                     subtitle: Text(
                       auth.isTechnician
-                          ? '扫码登录其他设备 · 扫码接单'
-                          : '扫描网页版/电脑版的登录二维码，免短信登录',
+                          ? '扫码接单或登录其他设备'
+                          : '扫码登录其他设备',
                       style: AppText.captionSm,
                     ),
                     trailing: const Icon(Icons.arrow_forward_ios, size: 16),

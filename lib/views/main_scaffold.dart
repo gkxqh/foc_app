@@ -1,14 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/layout/window_class.dart';
 import '../core/theme/app_theme.dart';
+import 'common/app_snackbar.dart';
 import '../providers/auth_provider.dart';
 import '../providers/navigation_provider.dart';
+import '../providers/overhaul_provider.dart';
 import 'activity/activity_page.dart';
 import 'home/claim_plaza_page.dart';
 import 'home/home_page.dart';
+import 'overhaul/overhaul_home_page.dart';
+import 'overhaul/tech/tech_workbench_page.dart';
+import 'overhaul/duty/workbench_page.dart';
 import 'profile/profile_page.dart';
 import 'toolbox/toolbox_page.dart';
 
@@ -46,6 +53,65 @@ class _MainScaffoldState extends State<MainScaffold>
     HapticFeedback.selectionClick();
     setState(() => _currentIndex = idx);
     _fadeController.forward(from: 0);
+    final visible = context
+        .read<NavigationProvider>()
+        .getVisibleItems(context.read<AuthProvider>().isTechnician);
+    if (visible[idx].id == 'overhaul') {
+      unawaited(_autoEnterOverhaul());
+    }
+  }
+
+  /// 冷启动后首次进入大修 Tab:按记忆身份自动进入对应工作台;
+  /// 返回身份选择页后本次会话不再自动进入(会话级标记,登录态不丢)。
+  Future<void> _autoEnterOverhaul() async {
+    final overhaul = context.read<OverhaulProvider>();
+    // 等待启动恢复完成(含静默重登/自动绑定/活动探测),避免误判会话失效
+    if (!overhaul.restored) await overhaul.restoreSession();
+    if (!mounted) return;
+    switch (overhaul.prepareAutoEnter()) {
+      case OverhaulAutoEnter.tech:
+        _pushOverhaulPage(const TechWorkbenchPage());
+      case OverhaulAutoEnter.duty:
+        _pushOverhaulPage(const DutyWorkbenchPage());
+      case OverhaulAutoEnter.dutyExpired:
+        showAppSnackBar(
+          context,
+          '值班登录已失效，请重新选择身份或登录值班码',
+          type: SnackBarType.warning,
+        );
+      case OverhaulAutoEnter.needTechBind:
+        if (context.read<AuthProvider>().user == null) {
+          showAppSnackBar(
+            context,
+            '请先登录云上飞扬账号，技术员身份将自动绑定',
+            type: SnackBarType.info,
+          );
+          return;
+        }
+        final res = await overhaul.technicianAutoLogin();
+        if (!mounted) return;
+        if (res.success) {
+          _pushOverhaulPage(const TechWorkbenchPage());
+          return;
+        }
+        if (res.statusCode == 403) {
+          await overhaul.resetDefaultRole();
+          if (!mounted) return;
+        }
+        showAppSnackBar(
+          context,
+          res.message ?? '自动绑定失败，请稍后重试',
+          type: SnackBarType.error,
+        );
+      case OverhaulAutoEnter.none:
+        break;
+    }
+  }
+
+  void _pushOverhaulPage(Widget page) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => page),
+    );
   }
 
   Widget _buildPage(String id) {
@@ -54,6 +120,8 @@ class _MainScaffoldState extends State<MainScaffold>
         return const HomePage();
       case 'plaza':
         return const ClaimPlazaPage();
+      case 'overhaul':
+        return const OverhaulHomePage();
       case 'toolbox':
         return const ToolboxPage();
       case 'activity':

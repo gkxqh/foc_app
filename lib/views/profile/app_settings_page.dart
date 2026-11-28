@@ -12,6 +12,7 @@ import '../../providers/config_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../common/app_snackbar.dart';
 import '../common/page_insets.dart';
+import '../../views/overhaul/overhaul_login_manager_page.dart';
 import 'about_page.dart';
 import 'developer_options_page.dart';
 import 'nav_settings_page.dart';
@@ -428,6 +429,23 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.build_circle_outlined,
+                    color: AppTheme.primaryBlue,
+                  ),
+                  title: const Text('大修登录状态'),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const OverhaulLoginManagerPage(),
+                      ),
+                    );
+                  },
                 ),
                 const Divider(height: 1),
                 ListTile(

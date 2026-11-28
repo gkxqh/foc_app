@@ -14,6 +14,8 @@ import '../common/app_snackbar.dart';
 import '../common/empty_state.dart';
 import '../common/skeleton_list.dart';
 import '../common/staggered_in.dart';
+import '../overhaul/overhaul_home_page.dart';
+import '../overhaul/widgets/overhaul_entry_card.dart';
 import 'number_page.dart';
 
 class ActivityPage extends StatefulWidget {
@@ -209,6 +211,17 @@ class _ActivityPageState extends State<ActivityPage> {
               : _events.isEmpty
               ? ListView(
                   children: [
+                    // 飞扬大修活动入口（活动空窗期对持凭据用户自动隐藏）
+                    OverhaulEntryCard(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const OverhaulHomePage(),
+                          ),
+                        );
+                      },
+                    ),
                     const SizedBox(height: 80),
                     EmptyState(
                       icon: Icons.event_busy_outlined,
@@ -225,9 +238,25 @@ class _ActivityPageState extends State<ActivityPage> {
                 )
               : ListView.builder(
                   padding: const EdgeInsets.all(AppSpacing.lg),
-                  itemCount: _events.length,
+                  itemCount: _events.length + 1,
                   itemBuilder: (ctx, i) {
-                    final event = _events[i];
+                    // 列表首位插入飞扬大修活动入口
+                    if (i == 0) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                        child: OverhaulEntryCard(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const OverhaulHomePage(),
+                              ),
+                            );
+                          },
+                        ),
+                      );
+                    }
+                    final event = _events[i - 1];
                     final isSignUp = event.status == 1; // 报名进行中
 
                     return StaggeredIn(

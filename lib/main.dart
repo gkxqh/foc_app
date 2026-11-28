@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +10,7 @@ import 'providers/auth_provider.dart';
 import 'providers/config_provider.dart';
 import 'providers/dev_options_provider.dart';
 import 'providers/navigation_provider.dart';
+import 'providers/overhaul_provider.dart';
 import 'providers/plaza_provider.dart';
 import 'providers/ticket_provider.dart';
 import 'providers/theme_provider.dart';
@@ -39,7 +42,15 @@ void main() async {
   final themeProvider = ThemeProvider();
   await themeProvider.load();
 
-  runApp(FeiyangApp(authProvider: authProvider, themeProvider: themeProvider));
+  // 大修模块：启动恢复凭据并静默重登（首页/活动页卡片显隐依赖探测结果）
+  final overhaulProvider = OverhaulProvider();
+  unawaited(overhaulProvider.restoreSession());
+
+  runApp(FeiyangApp(
+    authProvider: authProvider,
+    themeProvider: themeProvider,
+    overhaulProvider: overhaulProvider,
+  ));
 }
 
 /// 全局 SnackBar 入口：与页面级 ScaffoldMessenger 解耦，
@@ -50,8 +61,14 @@ final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
 class FeiyangApp extends StatefulWidget {
   final AuthProvider? authProvider;
   final ThemeProvider? themeProvider;
+  final OverhaulProvider? overhaulProvider;
 
-  const FeiyangApp({super.key, this.authProvider, this.themeProvider});
+  const FeiyangApp({
+    super.key,
+    this.authProvider,
+    this.themeProvider,
+    this.overhaulProvider,
+  });
 
   @override
   State<FeiyangApp> createState() => _FeiyangAppState();
@@ -78,6 +95,10 @@ class _FeiyangAppState extends State<FeiyangApp> {
         ChangeNotifierProvider(create: (_) => ConfigProvider()),
         ChangeNotifierProvider(create: (_) => TicketProvider()),
         ChangeNotifierProvider(create: (_) => PlazaProvider()),
+        // 飞扬大修（独立站点会话；启动时已在 main() 恢复凭据）
+        ChangeNotifierProvider.value(
+          value: widget.overhaulProvider ?? OverhaulProvider(),
+        ),
         // 开发者选项：异步读取本地偏好，读取前为默认关闭态
         ChangeNotifierProvider(create: (_) => DevOptionsProvider()..load()),
         ChangeNotifierProvider(create: (_) => UpdateProvider()),

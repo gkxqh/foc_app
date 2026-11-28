@@ -28,7 +28,8 @@ class NavTabItem {
 }
 
 class NavigationProvider extends ChangeNotifier {
-  static const String _storageKey = 'custom_nav_tabs_config_v2';
+  // v3：新增「大修」Tab 并将「活动」默认隐藏（2026-11 大修模块集成）
+  static const String _storageKey = 'custom_nav_tabs_config_v3';
 
   late List<NavTabItem> _items;
 
@@ -48,7 +49,9 @@ class NavigationProvider extends ChangeNotifier {
         .toList();
   }
 
-  /// 默认顺序：首页 -> 接单广场 -> 工具箱 -> 活动 -> 我的
+  /// 默认顺序：首页 -> 接单广场 -> 大修 -> 工具箱 -> 活动(隐藏) -> 我的
+  /// 「大修」默认占用原「活动」位置；「活动」改为默认隐藏，
+  /// 底栏设置页可随时调整两者的开关与顺序。
   static List<NavTabItem> _createDefaultItems() {
     return [
       NavTabItem(
@@ -69,6 +72,14 @@ class NavigationProvider extends ChangeNotifier {
         isVisible: true,
       ),
       NavTabItem(
+        id: 'overhaul',
+        label: '大修',
+        icon: Icons.build_circle_outlined,
+        selectedIcon: Icons.build_circle_rounded,
+        isRequired: false,
+        isVisible: true,
+      ),
+      NavTabItem(
         id: 'toolbox',
         label: '工具箱',
         icon: Icons.handyman_outlined,
@@ -82,7 +93,7 @@ class NavigationProvider extends ChangeNotifier {
         icon: Icons.local_activity_outlined,
         selectedIcon: Icons.local_activity_rounded,
         isRequired: false,
-        isVisible: true,
+        isVisible: false,
       ),
       NavTabItem(
         id: 'profile',

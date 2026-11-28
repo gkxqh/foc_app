@@ -14,6 +14,7 @@ import '../../core/layout/window_class.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/dev_options_provider.dart';
+import '../../providers/overhaul_provider.dart';
 import '../../services/widget_snapshot_service.dart';
 import '../common/app_snackbar.dart';
 import '../common/page_insets.dart';
@@ -185,6 +186,19 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _groupTitle('大修调试'),
+          Card(
+            child: ListTile(
+              title: const Text('重置大修身份选择'),
+              onTap: () async {
+                await context.read<OverhaulProvider>().resetDefaultRole();
+                if (!context.mounted) return;
+                showAppSnackBar(context, '大修身份选择已重置',
+                    type: SnackBarType.success);
+              },
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
