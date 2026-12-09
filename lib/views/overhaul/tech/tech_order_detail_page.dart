@@ -32,7 +32,6 @@ class _TechOrderDetailPageState extends State<TechOrderDetailPage> {
   final _diagnosisController = TextEditingController();
   final _solutionController = TextEditingController();
   final _notesController = TextEditingController();
-  final _signatureKey = GlobalKey<SignaturePadState>();
 
   late OverhaulOrder _order;
   String _result = 'fixed';
@@ -177,7 +176,7 @@ class _TechOrderDetailPageState extends State<TechOrderDetailPage> {
   Future<void> _submitRepair() async {
     if (_submitting) return;
     if (!_formKey.currentState!.validate()) return;
-    final signature = _signatureKey.currentState?.signatureDataUrl;
+    final signature = _signatureDataUrl;
     if (signature == null || signature.isEmpty) {
       showAppSnackBar(context, '请先完成技术员签字', type: SnackBarType.error);
       return;
@@ -480,12 +479,11 @@ class _TechOrderDetailPageState extends State<TechOrderDetailPage> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          SignaturePad(
-            key: _signatureKey,
+          SignatureField(
             label: '技术员签字',
-            initialDataUrl: _draftRestored ? _signatureDataUrl : null,
+            dataUrl: _signatureDataUrl,
             onChanged: (dataUrl) {
-              _signatureDataUrl = dataUrl;
+              setState(() => _signatureDataUrl = dataUrl);
               _saveDraft();
             },
           ),

@@ -613,11 +613,11 @@ class _StaffCompleteSheet extends StatefulWidget {
 class _StaffCompleteSheetState extends State<_StaffCompleteSheet> {
   final _api = OverhaulApiService();
   final _formKey = GlobalKey<FormState>();
-  final _signatureKey = GlobalKey<SignaturePadState>();
   final _diagnosisController = TextEditingController();
   final _solutionController = TextEditingController();
   final _notesController = TextEditingController();
   String _result = 'fixed';
+  String? _signature;
   bool _submitting = false;
 
   @override
@@ -630,7 +630,7 @@ class _StaffCompleteSheetState extends State<_StaffCompleteSheet> {
 
   Future<void> _submit() async {
     if (_submitting || !_formKey.currentState!.validate()) return;
-    final signature = _signatureKey.currentState?.signatureDataUrl;
+    final signature = _signature;
     if (signature == null || signature.isEmpty) {
       showAppSnackBar(context, '请先完成技术员签字', type: SnackBarType.error);
       return;
@@ -734,10 +734,10 @@ class _StaffCompleteSheetState extends State<_StaffCompleteSheet> {
                 maxLines: 2,
               ),
               const SizedBox(height: AppSpacing.md),
-              SignaturePad(
-                key: _signatureKey,
+              SignatureField(
                 label: '技术员签字',
-                onChanged: (_) {},
+                dataUrl: _signature,
+                onChanged: (v) => setState(() => _signature = v),
               ),
               const SizedBox(height: AppSpacing.lg),
               ElevatedButton(
@@ -765,8 +765,8 @@ class _PickupSheet extends StatefulWidget {
 
 class _PickupSheetState extends State<_PickupSheet> {
   final _api = OverhaulApiService();
-  final _signatureKey = GlobalKey<SignaturePadState>();
   final _notesController = TextEditingController();
+  String? _signature;
   bool _submitting = false;
 
   @override
@@ -777,7 +777,7 @@ class _PickupSheetState extends State<_PickupSheet> {
 
   Future<void> _submit() async {
     if (_submitting) return;
-    final signature = _signatureKey.currentState?.signatureDataUrl;
+    final signature = _signature;
     if (signature == null || signature.isEmpty) {
       showAppSnackBar(context, '请先完成机主签字', type: SnackBarType.error);
       return;
@@ -845,10 +845,10 @@ class _PickupSheetState extends State<_PickupSheet> {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            SignaturePad(
-              key: _signatureKey,
+            SignatureField(
               label: '机主签字',
-              onChanged: (_) {},
+              dataUrl: _signature,
+              onChanged: (v) => setState(() => _signature = v),
             ),
             const SizedBox(height: AppSpacing.md),
             Card(
