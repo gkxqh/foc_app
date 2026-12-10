@@ -302,8 +302,10 @@ class AuthProvider extends ChangeNotifier {
       return null;
     } on OidcException catch (e) {
       return e.message;
-    } catch (_) {
-      return '登录失败，请稍后重试';
+    } catch (e) {
+      // 未知异常也带详情：统一认证是新链路，报错必须可排查
+      final brief = e.toString().replaceAll(RegExp(r'\s+'), ' ');
+      return brief.length > 100 ? '登录失败：${brief.substring(0, 100)}…' : '登录失败：$brief';
     } finally {
       _isLoading = false;
       notifyListeners();

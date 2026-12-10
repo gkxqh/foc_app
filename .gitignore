@@ -60,3 +60,4 @@ key.properties
 *.keystore
 *.pem
 landing/
+android/build/

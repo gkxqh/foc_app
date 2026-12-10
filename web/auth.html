@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>飞扬统一身份认证 · 登录回调</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: #101114; color: #e8e8e8;
+      display: flex; align-items: center; justify-content: center;
+      height: 100vh; margin: 0;
+    }
+    div { text-align: center; }
+    .mark { font-size: 13px; letter-spacing: .2em; color: #9aa0a6; }
+    p { margin: 8px 0 0; }
+  </style>
+</head>
+<body>
+  <div>
+    <div class="mark">// FEIYANG AUTH</div>
+    <p>登录完成，正在返回云上飞扬…</p>
+  </div>
+  <script>
+    // flutter_web_auth_2 Web 回调 helper（P3 统一身份认证）。
+    // IdP 302 到本页后，把回调 URL 传回同源的应用页面：
+    //   通道 1：window.opener postMessage（消息体 {'flutter-web-auth-2': url}，同源校验由应用侧完成）
+    //   通道 2：localStorage['flutter-web-auth-2']（应用侧每秒轮询，兜底）
+    // 两通道都失败时自动回落到应用首页。
+    (function () {
+      var url = window.location.href;
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({ 'flutter-web-auth-2': url }, window.location.origin);
+        }
+      } catch (e) {}
+      try { window.localStorage.setItem('flutter-web-auth-2', url); } catch (e) {}
+      setTimeout(function () { window.close(); }, 800);
+      setTimeout(function () { window.location.replace('/'); }, 2000);
+    })();
+  </script>
+</body>
+</html>

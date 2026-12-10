@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
@@ -11,7 +12,8 @@ import '../core/constants/api_constants.dart';
 /// 统一身份认证（account.feiyang.ac.cn）OIDC 客户端。
 ///
 /// 流程：系统浏览器打开 authorize（四通道登录，未注册手机号自动建号）
-/// → 深链 fyappauth://callback?code=… 带回授权码
+/// → 授权码经回调带回（移动端：深链 fyappauth://callback；Web：同源 /auth.html
+///   helper 页经 postMessage/localStorage 回传，回调地址随部署 origin 动态生成）
 /// → App 以公共客户端身份（无 secret，PKCE S256）向 token 端点换令牌。
 /// 持有：15 分钟 JWT access + 30 天轮换 refresh（每次刷新旧 refresh 作废）。
 ///
@@ -29,6 +31,11 @@ class OidcService {
     ),
   );
 
+  /// 回调地址：移动端用登记的深链；Web 用「当前部署 origin + /auth.html」
+  /// （helper 页随 build/web 一起发布；每个部署域名的完整 URI 都要在 IdP 逐字登记）
+  static String get redirectUri =>
+      kIsWeb ? '${Uri.base.origin}/auth.html' : ApiConstants.fyAuthRedirectUri;
+
   /// 一次完整登录。成功返回令牌对；用户取消/失败抛 [OidcException]。
   static Future<FyAuthTokenPair> login() async {
     final verifier = _generateVerifier();
@@ -37,8 +44,11 @@ class OidcService {
     final state = _randomString(32);
 
     final uri = Uri.parse(ApiConstants.fyAuthAuthorizeUrl).replace(queryParameters: {
+      // replace() 会整体覆盖 query——route=authorize 必须显式带上，
+      // 否则 IdP 根路径分流会把已登录用户 302 到账号中心而非发码（本地 E2E 实证）
+      'route': 'authorize',
       'client_id': ApiConstants.fyAuthClientId,
-      'redirect_uri': ApiConstants.fyAuthRedirectUri,
+      'redirect_uri': redirectUri,
       'response_type': 'code',
       'scope': ApiConstants.fyAuthScope,
       'state': state,
@@ -51,11 +61,18 @@ class OidcService {
       callback = await FlutterWebAuth2.authenticate(
         url: uri.toString(),
         callbackUrlScheme: ApiConstants.fyAuthCallbackScheme,
+        options: kIsWeb
+            ? const FlutterWebAuth2Options(
+                windowName: 'fyauth_login',
+                silentAuth: false,
+              )
+            : const FlutterWebAuth2Options(),
       );
     } on PlatformException catch (e) {
       throw OidcException(_friendlyAuthError(e));
-    } catch (_) {
-      throw OidcException('无法打开登录页面，请检查网络后重试');
+    } catch (e) {
+      // 带上底层错误摘要：统一认证是新链路，静默吞错会让问题无从排查
+      throw OidcException('无法打开登录页面（${_brief(e)}）');
     }
 
     final cb = Uri.parse(callback);
@@ -83,7 +100,7 @@ class OidcService {
       'grant_type': 'authorization_code',
       'client_id': ApiConstants.fyAuthClientId,
       'code': code,
-      'redirect_uri': ApiConstants.fyAuthRedirectUri,
+      'redirect_uri': redirectUri,
       'code_verifier': verifier,
     });
     return res;
@@ -99,12 +116,13 @@ class OidcService {
   }
 
   /// 退出登录时吊销令牌家族（refresh 吊销 = 同客户端整族 access+refresh 作废）。
-  /// 尽力而为：网络失败不阻断本地登出。
+  /// 尽力而为：网络失败不阻断本地登出。form 编码免 CORS 预检（与 token 同口径）。
   static Future<void> revoke(String refreshToken) async {
     try {
       await _dio.post(
         ApiConstants.fyAuthRevokeUrl,
         data: {'token': refreshToken, 'client_id': ApiConstants.fyAuthClientId},
+        options: Options(contentType: 'application/x-www-form-urlencoded'),
       );
     } catch (_) {}
   }
@@ -114,7 +132,22 @@ class OidcService {
   static Future<FyAuthTokenPair> _tokenRequest(Map<String, dynamic> body) async {
     final Response res;
     try {
-      res = await _dio.post(ApiConstants.fyAuthTokenUrl, data: body);
+      // form 编码（application/x-www-form-urlencoded 是 CORS 安全类型）：web 端发
+      // 简单请求免预检；IdP token 端点双格式兼容（RFC 6749 标准形态）。
+      // 用预编码字符串 + 显式头，避免 dio BaseOptions 的 application/json 盖回请求头
+      // 再触发 CORS 预检（本地 E2E 实证：OPTIONS 被 nginx 405，预检失败即换令牌全断）。
+      final formBody = body.entries
+          .map((e) =>
+              '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value.toString())}')
+          .join('&');
+      res = await _dio.post(
+        ApiConstants.fyAuthTokenUrl,
+        data: formBody,
+        options: Options(
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          contentType: 'application/x-www-form-urlencoded',
+        ),
+      );
     } on DioException catch (e) {
       final code = e.response?.statusCode ?? 0;
       final err = e.response?.data is Map
@@ -123,11 +156,11 @@ class OidcService {
       if (code == 400 && err == 'invalid_grant') {
         throw OidcException('登录状态已过期，请重新登录');
       }
-      throw OidcException('统一认证服务暂不可用，请稍后重试');
+      throw OidcException('统一认证服务响应异常（HTTP $code，$err）');
     }
     final data = res.data;
     if (res.statusCode != 200 || data is! Map || data['access_token'] == null) {
-      throw OidcException('统一认证服务响应异常，请稍后重试');
+      throw OidcException('统一认证服务响应异常（HTTP ${res.statusCode}）');
     }
     return FyAuthTokenPair(
       accessToken: data['access_token'].toString(),
@@ -157,7 +190,13 @@ class OidcService {
     if (code == 'user_cancelled' || code.contains('cancel')) {
       return '已取消登录';
     }
-    return '登录未完成，请重试';
+    return '登录未完成（${_brief(e)}），请重试';
+  }
+
+  /// 错误摘要（首 100 字符）：给用户展示的报错必须带得上排查线索
+  static String _brief(Object e) {
+    var s = e.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+    return s.length > 100 ? '${s.substring(0, 100)}…' : s;
   }
 
   static String _friendlyAuthorizeError(String error) {

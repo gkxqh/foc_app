@@ -1,5 +1,4 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../common/responsive_center.dart';
@@ -220,9 +219,8 @@ class _LoginPageState extends State<LoginPage> {
               ),
               const SizedBox(height: 28),
               // 统一身份认证登录（主入口，P3）：推荐通道。
-              // 仅移动端显示：web 端 OIDC 需 https 回调登记与 flutter_web_auth_2 web 配置，后续批次接入
-              if (!kIsWeb) ...[
-                ElevatedButton.icon(
+              // 移动端走系统浏览器深链回调；Web 端开新标签走同源 /auth.html helper 回调
+              ElevatedButton.icon(
                 onPressed: (_fyLoading || auth.isLoading) ? null : _fyLogin,
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
@@ -249,7 +247,6 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              ],
               // 已保存账号（QQ 式快速切换）：点击直接进入，可单独删除
               if (_savedAccounts.isNotEmpty) ...[
                 ..._savedAccounts.map((account) {
