@@ -1,22 +1,21 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-
-import '../common/responsive_center.dart';
-
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../models/saved_account.dart';
 import '../../providers/auth_provider.dart';
 import '../common/app_snackbar.dart';
 import '../common/confirm_dialog.dart';
-import '../common/page_insets.dart';
 import 'privacy_consent.dart';
 import 'qr_login_page.dart';
 import 'register_page.dart';
 
+/// 登录页（P3 统一身份认证）：foc 红工业风，与 IdP 登录页（account.feiyang.ac.cn）、
+/// 志愿积分门户登录同族——黑底/纸白双主题、红强调填充、9px 切角、宽拉丁 + 粗中文。
+/// 层级：飞扬账号登录（红底切角主按钮，唯一入口级）→ 本机保存账号 →
+/// 「其他方式」折叠区（NO.01 短信 / NO.02 扫码 / NO.03 注册，过渡期兜底）。
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -25,24 +24,65 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
+  // ── 工业风调色（深色默认 / 纸白浅色，与 fy-ui.css 同源）──
+  static const _dark = _Pal(
+    bg: Color(0xFF0d0d0f),
+    panel: Color(0xFF17181c),
+    line: Color(0xFF2a2c33),
+    tx: Color(0xFFf2f1ec),
+    dim: Color(0xFF9b9ba2),
+    accent: Color(0xFFff5340),
+    onAccent: Color(0xFF17181c),
+  );
+  static const _light = _Pal(
+    bg: Color(0xFFf4f4f2),
+    panel: Color(0xFFffffff),
+    line: Color(0xFFd9d9d6),
+    tx: Color(0xFF17181c),
+    dim: Color(0xFF6b6b70),
+    accent: Color(0xFFff5340),
+    onAccent: Color(0xFF17181c),
+  );
+
+  static const _mono = 'IBM Plex Mono';
+  static const _disp = 'Chakra Petch';
+
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
-  bool _rememberLogin = true; // 记住此设备：登录成功后保存账号到本机列表
+  bool _rememberLogin = true;
+  bool _fyLoading = false;
+  bool _othersOpen = false; // 「其他方式」折叠区默认收起
+  bool _smsOpen = false; // NO.01 短信表单展开
+  bool _darkTheme = true; // 登录页主题（独立于应用主题，仅本页持久化）
   List<SavedAccount> _savedAccounts = [];
-  String? _switchingPhone; // 正在切换的账号（显示 loading）
+  String? _switchingPhone;
+
+  _Pal get _p => _darkTheme ? _dark : _light;
 
   @override
   void initState() {
     super.initState();
-    // 读取用户的记住登录偏好（默认开启）与本机已保存账号
     SharedPreferences.getInstance().then((prefs) {
-      if (mounted) {
-        setState(
-          () => _rememberLogin = prefs.getBool('remember_enabled') ?? true,
-        );
-      }
+      if (!mounted) return;
+      setState(() {
+        _rememberLogin = prefs.getBool('remember_enabled') ?? true;
+        _darkTheme = prefs.getString('fy_login_theme') != 'light';
+      });
     });
     _loadSavedAccounts();
+  }
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleTheme() async {
+    setState(() => _darkTheme = !_darkTheme);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('fy_login_theme', _darkTheme ? 'dark' : 'light');
   }
 
   Future<void> _loadSavedAccounts() async {
@@ -50,7 +90,7 @@ class _LoginPageState extends State<LoginPage> {
     if (mounted) setState(() => _savedAccounts = list);
   }
 
-  // 点击已保存账号：静默验证 token 直接进入
+  // 点击已保存账号：静默验证直接进入
   Future<void> _switchToAccount(SavedAccount account) async {
     if (_switchingPhone != null) return;
     setState(() => _switchingPhone = account.phone);
@@ -64,8 +104,8 @@ class _LoginPageState extends State<LoginPage> {
     if (err == null) {
       Navigator.pop(context);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
-      await _loadSavedAccounts(); // 过期账号已被移除，刷新列表
+      showAppSnackBar(context, err, type: SnackBarType.error);
+      await _loadSavedAccounts();
     }
   }
 
@@ -73,7 +113,7 @@ class _LoginPageState extends State<LoginPage> {
     final ok = await showConfirmDialog(
       context,
       title: '删除保存的账号',
-      content: '删除后（${account.maskedPhone}）再次登录需要重新验证码，确认删除？',
+      content: '删除后（${account.maskedPhone}）再次登录需要重新验证，确认删除？',
       confirmText: '删除',
       danger: true,
     );
@@ -82,16 +122,41 @@ class _LoginPageState extends State<LoginPage> {
     await _loadSavedAccounts();
   }
 
-  @override
-  void dispose() {
-    _phoneController.dispose();
-    _codeController.dispose();
-    super.dispose();
+  // 首次登录前展示个人信息收集与使用声明（合规要求，与注册页共用）
+  Future<bool> _ensurePrivacyAgreed() => ensurePrivacyAgreed(context);
+
+  // 统一身份认证登录（主入口）：系统浏览器四通道，未注册自动建号
+  Future<void> _fyLogin() async {
+    if (_fyLoading) return;
+    if (!await _ensurePrivacyAgreed()) return;
+    if (!mounted) return;
+    setState(() => _fyLoading = true);
+    final err = await context.read<AuthProvider>().loginWithFyAuth();
+    if (!mounted) return;
+    setState(() => _fyLoading = false);
+    if (err == null) {
+      showAppSnackBar(context, '登录成功！', type: SnackBarType.success);
+      Navigator.pop(context);
+    } else if (err != '已取消登录') {
+      showAppSnackBar(context, err, type: SnackBarType.error);
+    }
+  }
+
+  // 扫码登录：用已登录设备扫码授权（过渡期兜底通道）
+  Future<void> _openQrLogin() async {
+    if (!await _ensurePrivacyAgreed()) return;
+    if (!mounted) return;
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const QrLoginPage()),
+    );
+    if (!mounted || ok != true) return;
+    showAppSnackBar(context, '登录成功！', type: SnackBarType.success);
+    Navigator.pop(context);
   }
 
   void _sendCode() async {
     final phone = _phoneController.text.trim();
-    // 长度 + 纯数字双重校验，防止含非数字字符的输入透传到服务端
     if (!RegExp(r'^\d{11}$').hasMatch(phone)) {
       showAppSnackBar(context, '请输入正确的11位手机号码', type: SnackBarType.error);
       return;
@@ -103,20 +168,14 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
 
     if (res.success) {
-      // phonesend 对未注册/待迁移用户直接返回 success:false 与中文提示，
-      // 这里只处理发码成功；失败分支统一展示服务端 message
       showAppSnackBar(context, '验证码已发送，请注意查收', type: SnackBarType.success);
     } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(res.message ?? '验证码发送失败')));
+      showAppSnackBar(context, res.message ?? '验证码发送失败', type: SnackBarType.error);
     }
   }
 
-  // 首次登录前展示个人信息收集与使用声明（合规要求，文案与小程序注册页一致；
-  // 声明弹窗抽到 privacy_consent.dart 与注册页共用）
-  Future<bool> _ensurePrivacyAgreed() => ensurePrivacyAgreed(context);
-
-  void _login() async {
+  // 短信验证码登录（过渡期兜底通道）
+  Future<void> _smsLogin() async {
     final phone = _phoneController.text.trim();
     final code = _codeController.text.trim();
 
@@ -144,364 +203,641 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  // 扫码登录：出码页轮询拿到 token 并完成收尾后以 true 返回，此处统一提示并关闭登录页
-  Future<void> _openQrLogin() async {
+  // 手机号注册（App 内直接注册，过渡期通道）
+  Future<void> _openRegister() async {
     if (!await _ensurePrivacyAgreed()) return;
     if (!mounted) return;
-    final ok = await Navigator.push<bool>(
+    await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const QrLoginPage()),
+      MaterialPageRoute(builder: (_) => const RegisterPage()),
     );
-    if (!mounted || ok != true) return;
-    showAppSnackBar(context, '登录成功！', type: SnackBarType.success);
-    Navigator.pop(context);
-  }
-
-  bool _fyLoading = false;
-
-  // 统一身份认证登录（主入口，P3）：系统浏览器四通道（通行密钥/扫码/邮箱/手机号），
-  // 未注册手机号自动建号；登录后 App 持 IdP JWT，全平台免重登
-  Future<void> _fyLogin() async {
-    if (_fyLoading) return;
-    if (!await _ensurePrivacyAgreed()) return;
-    if (!mounted) return;
-    setState(() => _fyLoading = true);
-    final err = await context.read<AuthProvider>().loginWithFyAuth();
-    if (!mounted) return;
-    setState(() => _fyLoading = false);
-    if (err == null) {
-      showAppSnackBar(context, '登录成功！', type: SnackBarType.success);
-      Navigator.pop(context);
-    } else if (err != '已取消登录') {
-      // 用户主动取消不打扰；其余错误展示服务端/流程文案
-      showAppSnackBar(context, err, type: SnackBarType.error);
-    }
+    await _loadSavedAccounts();
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final p = _p;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('登录')),
-      body: ResponsiveCenter(
-        child: SingleChildScrollView(
-          padding: pageListPadding(context, horizontal: 24, top: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 10),
-              Center(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: Image.asset(
-                    'assets/icon/icon.png',
-                    width: 88,
-                    height: 88,
-                    fit: BoxFit.contain,
-                  ),
-                ),
+      backgroundColor: p.bg,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            // 顶部：返回 + THEME 切换
+            Positioned(
+              left: 8,
+              top: 8,
+              child: _GhostIconBtn(
+                p: p,
+                icon: Icons.arrow_back,
+                onTap: () => Navigator.maybePop(context),
               ),
-              const SizedBox(height: AppSpacing.md),
-              Center(
-                child: Text(
-                  '云上飞扬',
-                  style: AppText.titleApp.copyWith(color: AppTheme.primaryBlue),
-                ),
-              ),
-              Center(
-                child: Text(
-                  '四川大学飞扬俱乐部设备报修一体化平台',
-                  style: AppText.caption.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              // 统一身份认证登录（主入口，P3）：推荐通道。
-              // 移动端走系统浏览器深链回调；Web 端开新标签走同源 /auth.html helper 回调
-              ElevatedButton.icon(
-                onPressed: (_fyLoading || auth.isLoading) ? null : _fyLogin,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                icon: _fyLoading
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Icon(Icons.account_circle_outlined, size: 20),
-                label: const Text('飞扬账号登录', style: AppText.bodyLg),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Center(
-                child: Text(
-                  '通行密钥 / 扫码 / 邮箱 / 手机号 · 未注册自动创建账号',
-                  style: AppText.captionSm.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              // 已保存账号（QQ 式快速切换）：点击直接进入，可单独删除
-              if (_savedAccounts.isNotEmpty) ...[
-                ..._savedAccounts.map((account) {
-                  final isSwitching = _switchingPhone == account.phone;
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: ListTile(
-                      onTap: isSwitching
-                          ? null
-                          : () => _switchToAccount(account),
-                      leading: CircleAvatar(
-                        backgroundColor: AppTheme.primaryBlue.withValues(
-                          alpha: 0.12,
-                        ),
-                        backgroundImage: account.avatarUrl.isNotEmpty
-                            ? CachedNetworkImageProvider(account.avatarUrl)
-                            : null,
-                        child: account.avatarUrl.isNotEmpty
-                            ? null
-                            : Text(
-                                account.nickname.isNotEmpty
-                                    ? account.nickname.characters.first
-                                    : account.maskedPhone.substring(0, 1),
-                                style: const TextStyle(
-                                  color: AppTheme.primaryBlue,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                      ),
-                      title: Text(
-                        account.nickname.isNotEmpty
-                            ? account.nickname
-                            : account.maskedPhone,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.titleSm.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Row(
-                        children: [
-                          Text(
-                            account.maskedPhone,
-                            style: AppText.captionSm.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                          ),
-                          if (account.role == 'technician') ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.accentColor.withValues(
-                                  alpha: 0.15,
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.badge,
-                                ),
-                              ),
-                              child: Text(
-                                '技术员',
-                                style: AppText.tag.copyWith(
-                                  color: AppTheme.accentColor,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      trailing: _switchingPhone != null
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : IconButton(
-                              icon: Icon(
-                                Icons.delete_outline_rounded,
-                                size: 20,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                              tooltip: '删除此账号',
-                              onPressed: () => _removeAccount(account),
-                            ),
-                    ),
-                  );
-                }),
-                Row(
+            ),
+            Positioned(
+              right: 16,
+              top: 14,
+              child: _ThemeBtn(p: p, dark: _darkTheme, onTap: _toggleTheme),
+            ),
+            Positioned.fill(
+              child: LayoutBuilder(builder: (context, cons) {
+                final wide = cons.maxWidth >= 720;
+                return Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(24, wide ? 32 : 64, 24, 32),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: wide ? 560 : 640),
+                      child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Expanded(child: Divider()),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                      ),
+                    Text('// FEIYANG', style: _monoStyle(p, 12, p.dim, 3)),
+                    const SizedBox(height: 10),
+                    Text('SIGN IN',
+                        style: TextStyle(
+                            fontFamily: _disp,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 34,
+                            height: 1.0,
+                            color: p.tx)),
+                    const SizedBox(height: 6),
+                    Text('登录云上飞扬',
+                        style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
+                            color: p.tx)),
+                    const SizedBox(height: 6),
+                    Text('四川大学飞扬俱乐部 · 设备报修一体化平台',
+                        style: _monoStyle(p, 12, p.dim)),
+                    const SizedBox(height: 32),
+
+                    // 主入口：飞扬账号登录（红底切角）
+                    _CutBtn(
+                      p: p,
+                      label: _fyLoading ? null : '飞扬账号登录',
+                      loading: _fyLoading,
+                      onTap: _fyLogin,
+                    ),
+                    const SizedBox(height: 10),
+                    Center(
                       child: Text(
-                        '或使用其他手机号登录',
-                        style: AppText.captionSm.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
+                        '通行密钥 / 扫码 / 邮箱 / 手机号 · 未注册自动创建账号',
+                        style: _monoStyle(p, 11, p.dim),
                       ),
                     ),
-                    const Expanded(child: Divider()),
+                    const SizedBox(height: 28),
+
+                    // 本机保存账号（QQ 式快速切换）
+                    if (_savedAccounts.isNotEmpty) ...[
+                      Text('// 本机账号', style: _monoStyle(p, 11, p.dim, 2)),
+                      const SizedBox(height: 8),
+                      ..._savedAccounts.map((a) => _SavedRow(
+                            p: p,
+                            account: a,
+                            switching: _switchingPhone == a.phone,
+                            mono: _mono,
+                            onTap: () => _switchToAccount(a),
+                            onRemove: () => _removeAccount(a),
+                          )),
+                      const SizedBox(height: 20),
+                    ],
+
+                    // 「其他方式」折叠区
+                    _OthersDivider(p: p, mono: _mono, open: _othersOpen, onTap: () {
+                      setState(() => _othersOpen = !_othersOpen);
+                    }),
+                    if (_othersOpen) ...[
+                      const SizedBox(height: 10),
+                      _NoRow(
+                        p: p,
+                        no: 'NO.01',
+                        label: _smsOpen ? '短信验证码登录 ▴' : '短信验证码登录',
+                        onTap: () => setState(() => _smsOpen = !_smsOpen),
+                      ),
+                      if (_smsOpen)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: _SmsForm(
+                            p: p,
+                            mono: _mono,
+                            auth: auth,
+                            phoneController: _phoneController,
+                            codeController: _codeController,
+                            rememberLogin: _rememberLogin,
+                            onRemember: (v) async {
+                              setState(() => _rememberLogin = v ?? true);
+                              final prefs = await SharedPreferences.getInstance();
+                              await prefs.setBool('remember_enabled', _rememberLogin);
+                            },
+                            onSend: _sendCode,
+                            onLogin: _smsLogin,
+                          ),
+                        ),
+                      _NoRow(
+                        p: p,
+                        no: 'NO.02',
+                        label: '扫码登录',
+                        onTap: _openQrLogin,
+                      ),
+                      _NoRow(
+                        p: p,
+                        no: 'NO.03',
+                        label: '手机号注册',
+                        onTap: _openRegister,
+                      ),
+                    ],
+
+                    const SizedBox(height: 40),
+                    Text('// SCU FEIYANG CLUB · FOC',
+                        style: _monoStyle(p, 11, p.dim, 2)),
                   ],
                 ),
-                const SizedBox(height: 16),
-              ],
-              TextField(
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(11),
-                ],
-                decoration: InputDecoration(
-                  labelText: '手机号码',
-                  hintText: '请输入手机号',
-                  prefixIcon: const Icon(Icons.phone_android_rounded),
-                ),
               ),
-              const SizedBox(height: AppSpacing.lg),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _codeController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: '短信验证码',
-                        hintText: '',
-                        prefixIcon: const Icon(Icons.lock_clock_outlined),
-                        // 短信验证码常需跨应用取：一键粘贴并校验 4-6 位数字
-                        suffixIcon: IconButton(
-                          icon: const Icon(
-                            Icons.content_paste_rounded,
-                            size: 18,
-                          ),
-                          tooltip: '粘贴验证码',
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            final data = await Clipboard.getData('text/plain');
-                            final code = data?.text?.trim() ?? '';
-                            if (RegExp(r'^\d{4,6}$').hasMatch(code)) {
-                              _codeController.text = code;
-                            } else {
-                              showAppSnackBarOn(
-                                messenger,
-                                '剪贴板中没有可用的验证码',
-                                type: SnackBarType.warning,
-                              );
-                            }
-                          },
-                        ),
+            ),
+          );
+      }),
+        ),
+      ],
+    ),
+  ),
+  );
+  }
+
+  TextStyle _monoStyle(_Pal p, double size, Color color, [double? spacing]) =>
+      TextStyle(
+          fontFamily: _mono,
+          fontWeight: FontWeight.w500,
+          fontSize: size,
+          letterSpacing: spacing,
+          color: color);
+}
+
+// ─────────────────────────── 调色板 ───────────────────────────
+
+class _Pal {
+  final Color bg;
+  final Color panel;
+  final Color line;
+  final Color tx;
+  final Color dim;
+  final Color accent;
+  final Color onAccent;
+  const _Pal({
+    required this.bg,
+    required this.panel,
+    required this.line,
+    required this.tx,
+    required this.dim,
+    required this.accent,
+    required this.onAccent,
+  });
+}
+
+// ─────────────────────────── 工业风组件 ───────────────────────────
+
+/// 切角裁剪：左上 + 右下各切 [_cut]
+class _CutClipper extends CustomClipper<Path> {
+  final double cut;
+  const _CutClipper(this.cut);
+  @override
+  Path getClip(Size size) {
+    final c = cut;
+    return Path()
+      ..moveTo(0, c)
+      ..lineTo(0, size.height)
+      ..lineTo(size.width - c, size.height)
+      ..lineTo(size.width, size.height - c)
+      ..lineTo(size.width, 0)
+      ..lineTo(c, 0)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_CutClipper old) => old.cut != cut;
+}
+
+/// 红底切角主按钮（飞扬账号登录）
+class _CutBtn extends StatelessWidget {
+  final _Pal p;
+  final String? label;
+  final bool loading;
+  final Future<void> Function() onTap;
+  const _CutBtn({required this.p, required this.label, required this.loading, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipPath(
+      clipper: const _CutClipper(9),
+      child: Material(
+        color: p.accent,
+        child: InkWell(
+          onTap: loading ? null : onTap,
+          child: Container(
+            height: 54,
+            alignment: Alignment.center,
+            child: loading
+                ? SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        color: p.onAccent, strokeWidth: 2),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.account_circle_outlined, size: 20),
+                      const SizedBox(width: 10),
+                      Text(
+                        label ?? '',
+                        style: const TextStyle(
+                            fontFamily: 'Chakra Petch',
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            color: Color(0xFF17181c)),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  // 不固定 56 高：验证码输入框随文字缩放变高时按钮同步对齐
-                  OutlinedButton(
-                    onPressed: auth.isCountingDown ? null : _sendCode,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(64, 56),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                    ),
-                    child: Text(
-                      auth.isCountingDown ? '${auth.countdown}s' : '发送',
-                      style: AppText.captionSm,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              ElevatedButton(
-                onPressed: auth.isLoading ? null : _login,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                child: auth.isLoading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Text('验证码登录', style: AppText.bodyLg),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              // 「记住登录」：开启时备份 30 天 token，退出登录后重开 App 免验证码
-              CheckboxListTile(
-                value: _rememberLogin,
-                onChanged: (v) async {
-                  setState(() => _rememberLogin = v ?? true);
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setBool('remember_enabled', _rememberLogin);
-                },
-                title: const Text('记住此设备', style: AppText.body),
-                subtitle: const Text(
-                  '30 天内在本机重新打开无需验证码',
-                  style: AppText.captionSm,
-                ),
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                controlAffinity: ListTileControlAffinity.leading,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              // 注册入口：App 内直接手机号注册（2026-09-14 起不再跳转小程序）
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '还没有账号？',
-                    style: AppText.captionSm.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const RegisterPage()),
-                      );
-                    },
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      minimumSize: const Size(0, 36),
-                    ),
-                    child: const Text('手机号注册'),
-                  ),
-                ],
-              ),
-              // 扫码登录：用已登录设备扫码授权，不消耗短信验证码（2026-09-18 新增）
-              TextButton.icon(
-                onPressed: _openQrLogin,
-                icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                label: const Text('已有登录设备？扫码登录'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  minimumSize: const Size(0, 36),
-                ),
-              ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 幽灵图标按钮（返回等）
+class _GhostIconBtn extends StatelessWidget {
+  final _Pal p;
+  final IconData icon;
+  final VoidCallback onTap;
+  const _GhostIconBtn({required this.p, required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Icon(icon, size: 22, color: p.tx),
+        ),
+      ),
+    );
+  }
+}
+
+/// THEME 切换按钮（右上角，等宽字体，与 IdP 同款）
+class _ThemeBtn extends StatelessWidget {
+  final _Pal p;
+  final bool dark;
+  final VoidCallback onTap;
+  const _ThemeBtn({required this.p, required this.dark, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+                  size: 14, color: p.dim),
+              const SizedBox(width: 6),
+              Text(dark ? 'DARK' : 'LIGHT',
+                  style: TextStyle(
+                      fontFamily: 'IBM Plex Mono',
+                      fontWeight: FontWeight.w500,
+                      fontSize: 11,
+                      letterSpacing: 2,
+                      color: p.dim)),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 「── 其他方式 ──」折叠分隔
+class _OthersDivider extends StatelessWidget {
+  final _Pal p;
+  final String mono;
+  final bool open;
+  final VoidCallback onTap;
+  const _OthersDivider(
+      {required this.p, required this.mono, required this.open, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Row(
+        children: [
+          const Expanded(child: Divider(height: 1, thickness: 1)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('其他方式',
+                    style: TextStyle(
+                        fontFamily: mono,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 11,
+                        letterSpacing: 2,
+                        color: p.dim)),
+                const SizedBox(width: 6),
+                Icon(open ? Icons.expand_less : Icons.expand_more,
+                    size: 16, color: p.dim),
+              ],
+            ),
+          ),
+          const Expanded(child: Divider(height: 1, thickness: 1)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 编号行（NO.0x 项目 →）
+class _NoRow extends StatelessWidget {
+  final _Pal p;
+  final String no;
+  final String label;
+  final VoidCallback onTap;
+  const _NoRow({
+    required this.p,
+    required this.no,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: p.line, width: 1)),
+        ),
+        child: Row(
+          children: [
+            Text(no,
+                style: TextStyle(
+                    fontFamily: 'IBM Plex Mono',
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    color: p.accent)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(label,
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: p.tx)),
+            ),
+            Icon(Icons.arrow_forward_ios, size: 13, color: p.dim),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 已保存账号行（本机快速切换）
+class _SavedRow extends StatelessWidget {
+  final _Pal p;
+  final SavedAccount account;
+  final bool switching;
+  final String mono;
+  final VoidCallback onTap;
+  final VoidCallback onRemove;
+  const _SavedRow({
+    required this.p,
+    required this.account,
+    required this.switching,
+    required this.mono,
+    required this.onTap,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: p.panel,
+        border: Border.all(color: p.line, width: 1),
+      ),
+      child: ListTile(
+        dense: true,
+        onTap: switching ? null : onTap,
+        leading: CircleAvatar(
+          radius: 17,
+          backgroundColor: p.line,
+          backgroundImage: account.avatarUrl.isNotEmpty
+              ? CachedNetworkImageProvider(account.avatarUrl)
+              : null,
+          child: account.avatarUrl.isNotEmpty
+              ? null
+              : Text(
+                  account.nickname.isNotEmpty
+                      ? account.nickname.characters.first
+                      : account.maskedPhone.substring(0, 1),
+                  style: TextStyle(color: p.tx, fontWeight: FontWeight.bold),
+                ),
+        ),
+        title: Text(
+          account.nickname.isNotEmpty ? account.nickname : account.maskedPhone,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.tx),
+        ),
+        subtitle: Row(
+          children: [
+            Text(account.maskedPhone,
+                style: TextStyle(fontFamily: mono, fontSize: 11, color: p.dim)),
+            if (account.role == 'technician') ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  border: Border.all(color: p.accent, width: 1),
+                ),
+                child: Text('技术员',
+                    style: TextStyle(
+                        fontFamily: mono, fontSize: 10, color: p.accent)),
+              ),
+            ],
+          ],
+        ),
+        trailing: switching
+            ? SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2, color: p.accent))
+            : IconButton(
+                icon: Icon(Icons.close, size: 18, color: p.dim),
+                tooltip: '删除此账号',
+                onPressed: onRemove,
+              ),
+      ),
+    );
+  }
+}
+
+/// 短信验证码表单（其他方式 NO.01 展开；过渡期兜底通道）
+class _SmsForm extends StatelessWidget {
+  final _Pal p;
+  final String mono;
+  final AuthProvider auth;
+  final TextEditingController phoneController;
+  final TextEditingController codeController;
+  final bool rememberLogin;
+  final ValueChanged<bool?> onRemember;
+  final VoidCallback onSend;
+  final Future<void> Function() onLogin;
+
+  const _SmsForm({
+    required this.p,
+    required this.mono,
+    required this.auth,
+    required this.phoneController,
+    required this.codeController,
+    required this.rememberLogin,
+    required this.onRemember,
+    required this.onSend,
+    required this.onLogin,
+  });
+
+  InputDecoration _dec(_Pal p, String label, IconData icon, {Widget? suffix}) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: TextStyle(fontSize: 13, color: p.dim),
+      prefixIcon: Icon(icon, size: 19, color: p.dim),
+      suffixIcon: suffix,
+      enabledBorder: OutlineInputBorder(
+        borderSide: BorderSide(color: p.line, width: 1),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderSide: BorderSide(color: p.accent, width: 1),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 4),
+        TextField(
+          controller: phoneController,
+          keyboardType: TextInputType.phone,
+          style: TextStyle(color: p.tx),
+          cursorColor: p.accent,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(11),
+          ],
+          decoration: _dec(p, '手机号码', Icons.phone_android_rounded),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: codeController,
+                keyboardType: TextInputType.number,
+                style: TextStyle(color: p.tx),
+                cursorColor: p.accent,
+                decoration: _dec(p, '短信验证码', Icons.lock_clock_outlined,
+                    suffix: IconButton(
+                      icon: Icon(Icons.content_paste_rounded,
+                          size: 17, color: p.dim),
+                      tooltip: '粘贴验证码',
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final data = await Clipboard.getData('text/plain');
+                        final code = data?.text?.trim() ?? '';
+                        if (RegExp(r'^\d{4,6}$').hasMatch(code)) {
+                          codeController.text = code;
+                        } else {
+                          showAppSnackBarOn(
+                              messenger, '剪贴板中没有可用的验证码',
+                              type: SnackBarType.warning);
+                        }
+                      },
+                    )),
+              ),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton(
+              onPressed: auth.isCountingDown ? null : onSend,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(64, 56),
+                side: BorderSide(
+                    color: auth.isCountingDown ? p.line : p.accent, width: 1),
+              ),
+              child: Text(auth.isCountingDown ? '${auth.countdown}s' : '发送',
+                  style: TextStyle(
+                      fontFamily: mono, fontSize: 12, color: p.tx)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        // 幽灵主按钮：1px 红边 + 红字（过渡期兜底通道，视觉重量低于统一登录）
+        InkWell(
+          onTap: auth.isLoading ? null : onLogin,
+          child: Container(
+            height: 52,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border.all(color: p.accent, width: 1),
+            ),
+            child: auth.isLoading
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: p.accent))
+                : Text('验证码登录',
+                    style: TextStyle(
+                        fontFamily: 'Chakra Petch',
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        color: p.accent)),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: Checkbox(
+                value: rememberLogin,
+                onChanged: onRemember,
+                activeColor: p.accent,
+                checkColor: p.onAccent,
+                side: BorderSide(color: p.dim, width: 1),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('记住此设备 · 30 天内重新打开无需验证码',
+                  style: TextStyle(fontSize: 12, color: p.dim)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+      ],
     );
   }
 }

@@ -85,6 +85,25 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # 统一身份认证登录页（P3）：foc 红工业风字体（与 IdP 登录页同族，自托管）
+  fonts:
+    - family: Chakra Petch
+      fonts:
+        - asset: assets/fonts/chakra-petch-400.ttf
+          weight: 400
+        - asset: assets/fonts/chakra-petch-600.ttf
+          weight: 600
+        - asset: assets/fonts/chakra-petch-700.ttf
+          weight: 700
+    - family: IBM Plex Mono
+      fonts:
+        - asset: assets/fonts/ibm-plex-mono-400.ttf
+          weight: 400
+        - asset: assets/fonts/ibm-plex-mono-500.ttf
+          weight: 500
+        - asset: assets/fonts/ibm-plex-mono-600.ttf
+          weight: 600
+
   assets:
     # 原生开屏（flutter_native_splash）与登录页/关于页使用的主图标
     - assets/icon/icon.png

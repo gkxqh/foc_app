@@ -14,6 +14,17 @@
   -->
   <base href="$FLUTTER_BASE_HREF">
 
+  <script>
+    // 自愈：本应用不使用 Service Worker（构建策略 none）。历史构建注册过的 SW
+    // 会用缓存旧资源顶掉新版本（曾致统一登录请求带旧代码触发 CORS 预检失败），
+    // 访问时自动注销，保证每次加载都是最新构建。
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (rs) {
+        rs.forEach(function (r) { r.unregister(); });
+      });
+    }
+  </script>
+
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta http-equiv="Content-Language" content="zh-CN">
