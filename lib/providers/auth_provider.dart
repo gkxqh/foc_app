@@ -8,6 +8,7 @@ import '../core/network/api_client.dart';
 import '../models/saved_account.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
+import '../services/oidc_service.dart';
 import '../services/widget_snapshot_service.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -143,18 +144,34 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// 切换到已保存的账号：静默验证其 token，有效则直接恢复登录态。
+  /// fyauth（jwt）账号的 access 仅 15 分钟有效——先凭保存的轮换 refresh 续期再验证；
+  /// 续期失败（refresh 过期/被吊销）才移除该保存账号。
   /// 返回 null 表示成功；否则返回错误文案。
   /// 仅在服务端明确 401（token 过期/注销）时才移除该保存账号；
   /// 网络瞬时异常时保留账号，避免一次超时就误删仍有效的登录凭据。
   Future<String?> switchToSavedAccount(SavedAccount account) async {
-    await _client.setToken(account.token);
+    final isJwtAccount = account.tokenKind == 'jwt' && account.refreshToken.isNotEmpty;
+    if (isJwtAccount) {
+      await _client.setAuthSession(
+        accessToken: account.token,
+        refreshToken: account.refreshToken,
+      );
+      final refreshed = await _client.refreshSession();
+      if (!refreshed) {
+        await _client.clearToken();
+        await removeSavedAccount(account.phone);
+        return '该账号登录已过期，请重新登录';
+      }
+    } else {
+      await _client.setToken(account.token);
+    }
     final (userInfo, isAuthError) = await _authService.getUserInfoDetailed();
     if (userInfo == null) {
       await _client.clearToken();
       if (isAuthError) {
         // token 已过期/账号已注销：移除该保存账号
         await removeSavedAccount(account.phone);
-        return '该账号登录已过期，请重新验证码登录';
+        return '该账号登录已过期，请重新登录';
       }
       // 网络异常：该账号仍保留在列表中，可稍后重试
       return '网络异常，请检查网络后重试';
@@ -162,11 +179,13 @@ class AuthProvider extends ChangeNotifier {
     _user = userInfo;
     _isLoggedIn = true;
     await _saveUserToCache(userInfo);
-    // 刷新账号快照（昵称/头像可能变更）
+    // 刷新账号快照（昵称/头像可能变更；jwt 账号的 token/refresh 已随续期轮换，一并更新）
     await upsertSavedAccount(
       SavedAccount(
         phone: account.phone,
-        token: account.token,
+        token: _client.accessToken ?? account.token,
+        refreshToken: _client.refreshToken ?? account.refreshToken,
+        tokenKind: _client.tokenKind,
         nickname: userInfo.nickname,
         avatarUrl: userInfo.avatarUrl,
         role: userInfo.role,
@@ -267,6 +286,30 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 统一身份认证登录（P3）：跳系统浏览器完成四通道登录（通行密钥/扫码/邮箱/手机号，
+  /// 未注册手机号自动建号），回调授权码换 IdP JWT（15 分钟）+ 轮换 refresh（30 天）。
+  /// 返回 null 表示成功；否则返回可直接展示的错误文案（含用户取消）。
+  Future<String?> loginWithFyAuth() async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final pair = await OidcService.login();
+      await _client.setAuthSession(
+        accessToken: pair.accessToken,
+        refreshToken: pair.refreshToken,
+      );
+      await _finishLogin(null);
+      return null;
+    } on OidcException catch (e) {
+      return e.message;
+    } catch (_) {
+      return '登录失败，请稍后重试';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   // 登录/注册成功后的公共收尾：拉取资料、落缓存、按需保存账号、刷新小组件。
   // phone 为 null（扫码登录）时以拉取到的资料手机号为准
   Future<void> _finishLogin(String? phone) async {
@@ -285,6 +328,9 @@ class AuthProvider extends ChangeNotifier {
           SavedAccount(
             phone: accountPhone,
             token: token,
+            // fyauth 账号随存轮换 refresh：切换账号时先续期再验证（15 分钟 JWT 必然过期）
+            refreshToken: _client.refreshToken ?? '',
+            tokenKind: _client.tokenKind,
             nickname: _user?.nickname ?? '',
             avatarUrl: _user?.avatarUrl ?? '',
             role: _user?.role ?? 'user',
@@ -368,6 +414,10 @@ class AuthProvider extends ChangeNotifier {
 
   // 注销登录
   Future<void> logout() async {
+    // fyauth（jwt）会话：先尽力吊销 IdP 令牌家族，再清本地（吊销失败不阻断登出）
+    try {
+      await _client.revokeSession();
+    } catch (_) {}
     await _client.clearToken();
     try {
       final prefs = await SharedPreferences.getInstance();

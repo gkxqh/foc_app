@@ -157,12 +157,33 @@ class _LoginPageState extends State<LoginPage> {
     Navigator.pop(context);
   }
 
+  bool _fyLoading = false;
+
+  // 统一身份认证登录（主入口，P3）：系统浏览器四通道（通行密钥/扫码/邮箱/手机号），
+  // 未注册手机号自动建号；登录后 App 持 IdP JWT，全平台免重登
+  Future<void> _fyLogin() async {
+    if (_fyLoading) return;
+    if (!await _ensurePrivacyAgreed()) return;
+    if (!mounted) return;
+    setState(() => _fyLoading = true);
+    final err = await context.read<AuthProvider>().loginWithFyAuth();
+    if (!mounted) return;
+    setState(() => _fyLoading = false);
+    if (err == null) {
+      showAppSnackBar(context, '登录成功！', type: SnackBarType.success);
+      Navigator.pop(context);
+    } else if (err != '已取消登录') {
+      // 用户主动取消不打扰；其余错误展示服务端/流程文案
+      showAppSnackBar(context, err, type: SnackBarType.error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('手机验证码登录')),
+      appBar: AppBar(title: const Text('登录')),
       body: ResponsiveCenter(
         child: SingleChildScrollView(
           padding: pageListPadding(context, horizontal: 24, top: 24),
@@ -197,6 +218,34 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ),
               const SizedBox(height: 28),
+              // 统一身份认证登录（主入口，P3）：推荐通道
+              ElevatedButton.icon(
+                onPressed: (_fyLoading || auth.isLoading) ? null : _fyLogin,
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                icon: _fyLoading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Icon(Icons.account_circle_outlined, size: 20),
+                label: const Text('飞扬账号登录', style: AppText.bodyLg),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Center(
+                child: Text(
+                  '通行密钥 / 扫码 / 邮箱 / 手机号 · 未注册自动创建账号',
+                  style: AppText.captionSm.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
               // 已保存账号（QQ 式快速切换）：点击直接进入，可单独删除
               if (_savedAccounts.isNotEmpty) ...[
                 ..._savedAccounts.map((account) {

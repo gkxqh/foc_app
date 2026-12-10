@@ -54,6 +54,10 @@ dependencies:
   permission_handler: ^12.0.1
   open_filex: ^4.7.0
   url_launcher: ^6.3.3
+  # 统一身份认证（P3）：系统浏览器 OIDC 授权码 + PKCE
+  flutter_web_auth_2: ^4.1.0
+  # PKCE S256 challenge 的 SHA-256
+  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:

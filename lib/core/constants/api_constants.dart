@@ -2,6 +2,19 @@ class ApiConstants {
   static const String rootApiUrl = 'https://focapi.feiyang.ac.cn';
   static const String defaultTicketImage =
       'https://focapp.feiyang.ac.cn/public/ticketdefault.svg';
+
+  // 统一身份认证 IdP（P3 接入）：系统浏览器完成四通道登录（通行密钥/扫码/邮箱/手机号，
+  // 未注册手机号自动建号），App 持 IdP JWT（15 分钟）+ 轮换 refresh（30 天），
+  // 业务请求由 focapi 第零级补丁验签。端点形态与 IdP discovery 一致（?route= 风格）。
+  static const String fyAuthBaseUrl = 'https://account.feiyang.ac.cn';
+  static const String fyAuthAuthorizeUrl = '$fyAuthBaseUrl/?route=authorize';
+  static const String fyAuthTokenUrl = '$fyAuthBaseUrl/?route=token';
+  static const String fyAuthRevokeUrl = '$fyAuthBaseUrl/?route=revoke';
+  // 公共客户端（无 secret，authorize 侧强制 PKCE；redirect_uri 必须与 IdP 登记逐字一致）
+  static const String fyAuthClientId = 'focapp_native';
+  static const String fyAuthRedirectUri = 'fyappauth://callback';
+  static const String fyAuthCallbackScheme = 'fyappauth';
+  static const String fyAuthScope = 'openid profile fy_role';
   // 客服/激活电话（服务端 config.php activephone，2026-09-11 核实）
   static const String supportPhone = '19150105675';
 

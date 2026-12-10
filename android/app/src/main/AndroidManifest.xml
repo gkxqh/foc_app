@@ -25,6 +25,19 @@
               android:resource="@style/NormalTheme"
               />
         </activity>
+        <!-- 统一身份认证（P3）：flutter_web_auth_2 回调 Activity，接收系统浏览器
+             fyappauth://callback 深链（OIDC 授权码）。自定义 scheme 回调的安全由
+             PKCE 保证：拦截者拿到 code 无 verifier 无法换令牌 -->
+        <activity
+            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+            android:exported="true">
+            <intent-filter android:label="fyauth_callback">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="fyappauth" android:host="callback"/>
+            </intent-filter>
+        </activity>
         <!-- 双图标支持：LAUNCHER 入口放在 activity-alias 上（恰好一个 enabled），
              切换 = disable 当前 alias + enable 目标 alias（软件设置 → 应用图标）。
              默认主图标为飞扬娘立绘（MainActivityCharacter） -->

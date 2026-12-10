@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../services/oidc_service.dart';
 import '../constants/api_constants.dart';
 
 class ApiResponse<T> {
@@ -29,9 +30,18 @@ class ApiClient {
 
   late Dio _dio;
   String? _accessToken;
+  // P3 统一身份认证：令牌类型与轮换 refresh。
+  // jwt —— IdP 签发的 RS256（15 分钟），401 时凭 refresh 静默续期后重试；
+  // legacy —— focapi 30 天随机串（短信/扫码/注册登录），无续期，401 即重登。
+  String? _refreshToken;
+  String _tokenKind = 'legacy';
+  Future<bool>? _refreshing; // 401 并发时的单飞刷新
   Function()? onUnauthorized;
 
   String? get accessToken => _accessToken;
+  String? get refreshToken => _refreshToken;
+  String get tokenKind => _tokenKind;
+  bool get isJwtToken => _tokenKind == 'jwt';
 
   ApiClient._internal() {
     _dio = Dio(
@@ -60,7 +70,27 @@ class ApiClient {
         onResponse: (response, handler) {
           return handler.next(response);
         },
-        onError: (DioException e, handler) {
+        onError: (DioException e, handler) async {
+          // P3：JWT 令牌 401 → 单飞静默续期 → 重试一次原请求。
+          // 刷新失败（refresh 过期/被吊销）才落到旧的 401 清登出逻辑。
+          if (e.response?.statusCode == 401 &&
+              isJwtToken &&
+              _refreshToken != null &&
+              _refreshToken!.isNotEmpty &&
+              e.requestOptions.extra['fyauth_retried'] != true) {
+            final ok = await refreshSession();
+            if (ok) {
+              final opts = e.requestOptions
+                ..extra['fyauth_retried'] = true
+                ..headers['Authorization'] = 'Bearer $_accessToken';
+              try {
+                final retry = await _dio.fetch(opts);
+                return handler.resolve(retry);
+              } on DioException catch (retryErr) {
+                return handler.next(retryErr);
+              }
+            }
+          }
           if (e.response?.statusCode == 401) {
             clearToken();
             onUnauthorized?.call();
@@ -74,18 +104,72 @@ class ApiClient {
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _accessToken = prefs.getString('access_token');
+    _refreshToken = prefs.getString('refresh_token');
+    _tokenKind = prefs.getString('token_kind') ?? 'legacy';
   }
 
+  /// 旧链路（短信/扫码/注册登录，30 天随机串）：无 refresh，401 即重登
   Future<void> setToken(String token) async {
     _accessToken = token;
+    _refreshToken = null;
+    _tokenKind = 'legacy';
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('access_token', token);
+    await prefs.remove('refresh_token');
+    await prefs.setString('token_kind', 'legacy');
+  }
+
+  /// 统一身份认证令牌对（P3）：JWT access + 轮换 refresh
+  Future<void> setAuthSession({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    _accessToken = accessToken;
+    _refreshToken = refreshToken;
+    _tokenKind = 'jwt';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('access_token', accessToken);
+    await prefs.setString('refresh_token', refreshToken);
+    await prefs.setString('token_kind', 'jwt');
+  }
+
+  /// 静默续期（单飞）：并发 401 只发一次刷新，其余共享结果。
+  /// 返回 true 表示拿到新令牌且已落库，调用方可重试原请求。
+  Future<bool> refreshSession() {
+    return _refreshing ??= _doRefreshSession().whenComplete(() {
+      _refreshing = null;
+    });
+  }
+
+  Future<bool> _doRefreshSession() async {
+    final refresh = _refreshToken;
+    if (refresh == null || refresh.isEmpty) return false;
+    try {
+      final pair = await OidcService.refresh(refresh);
+      await setAuthSession(accessToken: pair.accessToken, refreshToken: pair.refreshToken);
+      return true;
+    } catch (_) {
+      // refresh 已轮换/过期/被吊销：清登出（onUnauthorized 由外层 401 路径触发）
+      return false;
+    }
+  }
+
+  /// 退出登录时尽力吊销 IdP 令牌家族（仅 JWT 会话有意义；网络失败静默）
+  Future<void> revokeSession() async {
+    final refresh = _refreshToken;
+    if (isJwtToken && refresh != null && refresh.isNotEmpty) {
+      await OidcService.revoke(refresh);
+    }
   }
 
   Future<void> clearToken() async {
     _accessToken = null;
+    _refreshToken = null;
+    _tokenKind = 'legacy';
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('access_token');
+    await prefs.remove('refresh_token');
+    await prefs.remove('token_kind');
   }
 
   Future<ApiResponse<T>> get<T>(
