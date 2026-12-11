@@ -1044,34 +1044,78 @@ class _FyProgressState extends State<FyProgress>
   }
 }
 
-/// 头像：常规圆形，没图（或加载失败）时显示首字。
+/// 头像：默认常规圆形，没图（或加载失败）时显示首字。
+///
+/// [square] 用不切角的方框（“我的”身份卡用这个）；
+/// [logoFallback] 为真且没有头像时显示主题色的飞扬 logo，
+/// 为假时显示 [fallback] 首字。
 class FyAvatar extends StatelessWidget {
-  const FyAvatar({super.key, this.image, this.fallback = '', this.size = 68});
+  const FyAvatar({
+    super.key,
+    this.image,
+    this.fallback = '',
+    this.size = 68,
+    this.square = false,
+    this.logoFallback = false,
+  });
 
   final ImageProvider? image;
   final String fallback;
   final double size;
+  final bool square;
+  final bool logoFallback;
 
   @override
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
-    final letter = fallback.isEmpty
-        ? '飞'
-        : fallback.characters.first.toUpperCase();
-    Widget placeholder = Center(
-      child: Text(
-        letter,
-        style: FyType.disp(size * 0.56, weight: 700, color: c.accentInk),
-      ),
-    );
+    final Widget placeholder;
+    if (logoFallback) {
+      // fy_logo_dark 是深色图形（浅色主题用），fy_logo_light 是白色图形（深色主题用）
+      final logo =
+          Theme.of(context).brightness == Brightness.dark
+              ? 'assets/preview/fy_logo_light.png'
+              : 'assets/preview/fy_logo_dark.png';
+      placeholder = Center(
+        child: Padding(
+          padding: EdgeInsets.all(size * 0.14),
+          child: Image.asset(
+            logo,
+            width: size * 0.72,
+            fit: BoxFit.contain,
+            // 万一资源缺失退回首字，不让头像位开天窗
+            errorBuilder: (context, error, stackTrace) => Text(
+              fallback.isEmpty
+                  ? '飞'
+                  : fallback.characters.first.toUpperCase(),
+              style: FyType.disp(
+                size * 0.56,
+                weight: 700,
+                color: c.accentInk,
+              ),
+            ),
+          ),
+        ),
+      );
+    } else {
+      final letter = fallback.isEmpty
+          ? '飞'
+          : fallback.characters.first.toUpperCase();
+      placeholder = Center(
+        child: Text(
+          letter,
+          style: FyType.disp(size * 0.56, weight: 700, color: c.accentInk),
+        ),
+      );
+    }
+    final shape = square ? BoxShape.rectangle : BoxShape.circle;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        shape: shape,
         border: Border.all(color: c.rule, width: Fy.hairline),
       ),
-      child: ClipOval(
+      child: ClipRect(
         child: Container(
           color: c.panel,
           child: image == null

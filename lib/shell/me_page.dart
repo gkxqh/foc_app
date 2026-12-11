@@ -187,7 +187,7 @@ class MePage extends StatelessWidget {
     );
   }
 
-  /// 身份卡：切角头像 + 昵称 + 编号 + 角色、校区标签。
+  /// 身份卡：方框头像（无头像时显示飞扬 logo）+ 昵称 + 编号 + 角色、校区标签。
   Widget _identity(BuildContext context, AuthProvider auth, String nickname) {
     final c = FyColors.of(context);
     final user = auth.user;
@@ -230,6 +230,8 @@ class MePage extends StatelessWidget {
     );
     final Widget face = FyAvatar(
       fallback: nickname,
+      square: true,
+      logoFallback: true,
       image: avatar != null && avatar.isNotEmpty
           ? CachedNetworkImageProvider(avatar)
           : null,

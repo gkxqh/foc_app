@@ -308,8 +308,9 @@ class _TileGrid extends StatelessWidget {
   }
 }
 
-/// 工具磁贴：图标方块 + 名称。
-class _Tile extends StatelessWidget {
+/// 工具磁贴：切角块（切角 = 可点击），按下/悬停时黄色从左擦入、
+/// 图标和文字反色，与 FyButton 同一套动作语言。
+class _Tile extends StatefulWidget {
   const _Tile({required this.icon, required this.label, required this.onTap});
 
   final IconData icon;
@@ -317,36 +318,128 @@ class _Tile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_Tile> createState() => _TileState();
+}
+
+class _TileState extends State<_Tile> with SingleTickerProviderStateMixin {
+  late final AnimationController _wipe = AnimationController(vsync: this);
+  bool _pressed = false;
+  bool _hovered = false;
+
+  bool get _active => _pressed || _hovered;
+
+  void _animate() {
+    // 按下 100ms 快速擦入；松开、悬停进出都是 280ms
+    final duration = Fy.d(
+      context,
+      _active ? (_pressed ? Fy.press : Fy.wipe) : Fy.wipe,
+    );
+    if (duration == Duration.zero) {
+      _wipe.value = _active ? 1 : 0;
+      return;
+    }
+    _wipe.animateTo(_active ? 1 : 0, duration: duration, curve: Fy.mech);
+  }
+
+  @override
+  void dispose() {
+    _wipe.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
+    Widget face(Color ink, Color iconColor) => Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(widget.icon, size: 26, color: iconColor),
+        const SizedBox(height: 8),
+        Text(
+          widget.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: FyType.text(13, weight: 600, color: ink),
+        ),
+      ],
+    );
+
     return Semantics(
       button: true,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          onTap: onTap,
-          onHighlightChanged: (_) => HapticFeedback.selectionClick(),
+          onTap: widget.onTap,
+          onHighlightChanged: (value) {
+            HapticFeedback.selectionClick();
+            setState(() => _pressed = value);
+            _animate();
+          },
+          onHover: (value) {
+            setState(() => _hovered = value);
+            _animate();
+          },
           splashFactory: NoSplash.splashFactory,
           highlightColor: Colors.transparent,
           hoverColor: Colors.transparent,
-          child: Container(
-            height: 86,
-            decoration: BoxDecoration(
-              color: c.panel,
-              border: Border.all(color: c.rule),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 26, color: c.ink2),
-                const SizedBox(height: 8),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: FyType.text(13, weight: 600, color: c.ink),
-                ),
-              ],
+          mouseCursor: SystemMouseCursors.click,
+          child: ClipPath(
+            clipper: const ShapeBorderClipper(shape: FyCutBorder.click()),
+            child: SizedBox(
+              height: 86,
+              child: AnimatedBuilder(
+                animation: _wipe,
+                builder: (context, _) {
+                  final t = _wipe.value.clamp(0.0, 1.0);
+                  return Stack(
+                    children: [
+                      Positioned.fill(child: ColoredBox(color: c.panel)),
+                      // 黄色从左擦入：擦到的部分是「正在操作」
+                      Positioned.fill(
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: t,
+                          heightFactor: 1,
+                          child: ColoredBox(color: c.accent),
+                        ),
+                      ),
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: face(c.ink, c.ink2),
+                        ),
+                      ),
+                      // 被擦到的部分反色：同一份内容按擦入宽度裁切后叠在上面
+                      if (t > 0)
+                        Positioned.fill(
+                          child: ClipRect(
+                            clipper: FyFractionClipper(t),
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                child: face(c.onAccent, c.onAccent),
+                              ),
+                            ),
+                          ),
+                        ),
+                      // 描边画在裁切边上，宽度取 2，被裁掉外侧一半后是 1px 内描边
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: ShapeDecoration(
+                              shape: FyCutBorder.click(
+                                side: BorderSide(color: c.rule, width: 2),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),

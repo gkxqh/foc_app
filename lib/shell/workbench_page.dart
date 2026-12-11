@@ -35,7 +35,6 @@ class WorkbenchPage extends StatefulWidget {
 class _WorkbenchPageState extends State<WorkbenchPage> {
   bool _didInitialRefresh = false;
   bool _wasLoggedIn = false;
-  String? _updatedAt;
 
   @override
   void didChangeDependencies() {
@@ -70,13 +69,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         if (auth.isTechnician) plaza.fetchPlaza(),
       ]);
     }
-    final now = DateTime.now();
-    if (mounted) {
-      setState(
-        () => _updatedAt =
-            '${_two(now.hour)}:${_two(now.minute)}:${_two(now.second)}',
-      );
-    }
   }
 
   // 启动静默检查更新：只有发现「未被忽略」的新版本才弹窗，
@@ -89,10 +81,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     showUpdateDialog(context, fromAutoCheck: true);
   }
 
-  static String _two(int value) => value.toString().padLeft(2, '0');
-
-  OverhaulProvider? _overhaul() {
-    try {
+  OverhaulProvider? _overhaul() {    try {
       return context.watch<OverhaulProvider>();
     } on ProviderNotFoundException {
       return null;
@@ -128,8 +117,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     final tickets = context.watch<TicketProvider>();
     final plaza = context.watch<PlazaProvider>();
     final overhaul = _overhaul();
-    // 窄屏（折叠屏外屏、分屏）顶栏只留标题，给标题让位
-    final narrow = MediaQuery.sizeOf(context).width < 480;
 
     return SafeArea(
       bottom: false,
@@ -139,7 +126,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
             en: 'WORKBENCH',
             title: '工作台',
             size: 24,
-            actions: [if (!narrow) FyMono(_updatedAt ?? '--:--:--', size: 12)],
           ),
           Expanded(
             child: _Frame(
@@ -183,7 +169,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       index: 2,
       child: FyButton(
         '登录',
-        icon: Icons.account_circle_outlined,
         large: true,
         expand: true,
         onPressed: () => _open(const LoginPage()),

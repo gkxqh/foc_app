@@ -244,7 +244,6 @@ class _LoginPageState extends State<LoginPage> {
                                   // 主入口：飞扬账号登录（红底切角）
                                   FyButton(
                                     '飞扬账号登录',
-                                    icon: Icons.account_circle_outlined,
                                     large: true,
                                     expand: true,
                                     busy: _fyLoading,

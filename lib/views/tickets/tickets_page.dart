@@ -10,6 +10,7 @@ import '../../models/tech_stats_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/ticket_provider.dart';
+import '../auth/login_page.dart';
 import 'announcement_page.dart';
 import 'claim_plaza_page.dart';
 import 'repair_terms_page.dart';
@@ -109,6 +110,14 @@ class _TicketsPageState extends State<TicketsPage> {
             en: 'REPAIR & TICKETS',
             title: '报修与工单',
             size: narrow ? 20 : 24,
+            // 从服务页/我的/工作台推入进来，能返回时给返回键
+            leading: ModalRoute.of(context)?.canPop == true
+                ? FyIconButton(
+                    icon: Icons.arrow_back,
+                    label: '返回',
+                    onTap: () => Navigator.maybePop(context),
+                  )
+                : null,
             actions: [
               if (isLoggedIn && auth.isTechnician) ...[
                 FyIconButton(
@@ -238,7 +247,13 @@ class _TicketsPageState extends State<TicketsPage> {
     final c = FyColors.of(context);
     final isLoggedIn = auth.isLoggedIn;
     if (!isLoggedIn) {
-      return [const SizedBox(height: 24), const FyEmpty('登录后可以看到你的工单。')];
+      return [
+        const SizedBox(height: 24),
+        FyEmpty(
+          '登录后可以看到你的工单。',
+          action: FyButton('登录', onPressed: _openLogin),
+        ),
+      ];
     }
 
     final active = tickets.activeTickets;
@@ -343,6 +358,11 @@ class _TicketsPageState extends State<TicketsPage> {
         _Leaderboard(config: config),
       ],
     ];
+  }
+
+  Future<void> _openLogin() async {
+    await pushFyPage(context, const LoginPage());
+    if (mounted) _refreshData();
   }
 
   Future<void> _openScan() async {
