@@ -230,8 +230,8 @@ void main() {
       tab: 2,
     );
   }, skip: skip);
-  // 还没迁到设计系统的页面：靠主题层改写撑着，不能被弄坏
-  final legacy = <String, WidgetBuilder>{
+  // 整页预览：登录后的主要页面（均已迁入设计系统），深浅主题各来一张。
+  final pages = <String, WidgetBuilder>{
     'home': (_) => const TicketsPage(),
     'ticket_detail': (_) => TicketDetailPage(ticket: _tickets().first),
     'ticket_detail_conf': (_) => TicketDetailPage(
@@ -250,12 +250,12 @@ void main() {
     'activity': (_) => const ActivityPage(),
     'about': (_) => const AboutPage(),
   };
-  for (final entry in legacy.entries) {
+  for (final entry in pages.entries) {
     for (final mode in [ThemeMode.dark, ThemeMode.light]) {
-      testWidgets('legacy ${entry.key} ${mode.name}', (tester) async {
+      testWidgets('page ${entry.key} ${mode.name}', (tester) async {
         await shoot(
           tester,
-          'legacy_${entry.key}_${mode.name}',
+          'page_${entry.key}_${mode.name}',
           const Size(390, 844),
           mode: mode,
           technician: true,

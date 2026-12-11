@@ -3,531 +3,351 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../models/toolbox_item_model.dart';
 import '../../services/toolbox_service.dart';
-import '../common/app_snackbar.dart';
-import '../common/responsive_center.dart';
 import 'gpu_drivers_page.dart';
 import 'network_diag_page.dart';
 import 'os_images_page.dart';
 import 'toolbox_category_page.dart';
 import 'toolbox_commands_page.dart';
 
+/// 磁贴：图标 + 名称；[itemId] 对应 ToolboxService 清单，[page] 是整页入口。
+class _Entry {
+  const _Entry(this.icon, this.label, {this.itemId, this.pageBuilder});
+
+  final IconData icon;
+  final String label;
+  final String? itemId;
+  final WidgetBuilder? pageBuilder;
+}
+
+class _Section {
+  const _Section(this.en, this.cn, this.items);
+
+  final String en;
+  final String cn;
+  final List<_Entry> items;
+}
+
+final List<_Section> _sections = [
+  _Section('INSTALL', '装机与引导', [
+    _Entry(
+      Icons.album_outlined,
+      '原版镜像',
+      pageBuilder: (_) => const OsImagesPage(),
+    ),
+    const _Entry(Icons.usb_outlined, '微PE工具', itemId: 'wepe'),
+    const _Entry(Icons.save_outlined, 'Ventoy', itemId: 'ventoy'),
+    const _Entry(Icons.build_outlined, 'Rufus', itemId: 'rufus'),
+  ]),
+  _Section('RUNTIMES', '必备运行库', [
+    const _Entry(Icons.memory_outlined, 'VC++合集', itemId: 'msvc_runtime'),
+    const _Entry(
+      Icons.restart_alt_outlined,
+      'DirectX修复',
+      itemId: 'directx_official',
+    ),
+    const _Entry(Icons.grid_view_outlined, '.NET运行时', itemId: 'dotnet_runtime'),
+    _Entry(
+      Icons.apps_outlined,
+      '全部运行库',
+      pageBuilder: (_) =>
+          const ToolboxCategoryPage(category: ToolCategory.runtimes),
+    ),
+  ]),
+  _Section('SOFTWARE', '实用软件', [
+    const _Entry(Icons.handyman_outlined, '图吧工具箱', itemId: 'tbtool'),
+    const _Entry(Icons.folder_zip_outlined, '7-Zip解压', itemId: '7zip'),
+    const _Entry(
+      Icons.cleaning_services_outlined,
+      'Geek卸载',
+      itemId: 'geek_uninstaller',
+    ),
+    const _Entry(Icons.search_outlined, 'Everything', itemId: 'everything'),
+    _Entry(
+      Icons.speed_outlined,
+      '显卡驱动',
+      pageBuilder: (_) => const GpuDriversPage(),
+    ),
+    _Entry(
+      Icons.expand_outlined,
+      '更多软件',
+      pageBuilder: (_) =>
+          const ToolboxCategoryPage(category: ToolCategory.software),
+    ),
+  ]),
+  _Section('DIAGNOSE', '诊断与排障', [
+    // 浏览器沙盒探测不了原始 TCP 连接，Web 端不展示本机网络检查
+    if (!kIsWeb)
+      _Entry(
+        Icons.network_check_outlined,
+        '本机网络检查',
+        pageBuilder: (_) => const NetworkDiagPage(),
+      ),
+    _Entry(
+      Icons.terminal_outlined,
+      '排障命令',
+      pageBuilder: (_) => const ToolboxCommandsPage(),
+    ),
+  ]),
+];
+
+/// 工具箱：装机引导、运行库、实用软件与排障工具的入口集合。
+/// 数据来自本地静态清单（ToolboxService），无网络依赖。
 class ToolboxPage extends StatelessWidget {
   const ToolboxPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('工具箱'),
-      ),
-      body: ResponsiveCenter(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.md,
-          ),
-          children: [
-            // 分类 1: 装机与引导
-            _ToolSection(
-              title: '装机与引导',
-              items: [
-                _ToolEntryData(
-                  name: '原版镜像',
-                  icon: Icons.album_outlined,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const OsImagesPage()),
-                    );
-                  },
-                ),
-                _ToolEntryData(
-                  name: '微PE工具',
-                  icon: Icons.usb_rounded,
-                  onTap: () => _openItemDetail(context, 'wepe'),
-                ),
-                _ToolEntryData(
-                  name: 'Ventoy',
-                  icon: Icons.dashboard_customize_outlined,
-                  onTap: () => _openItemDetail(context, 'ventoy'),
-                ),
-                _ToolEntryData(
-                  name: 'Rufus',
-                  icon: Icons.flash_on_rounded,
-                  onTap: () => _openItemDetail(context, 'rufus'),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: AppSpacing.lg),
-
-            // 分类 2: 必备运行库
-            _ToolSection(
-              title: '必备运行库',
-              items: [
-                _ToolEntryData(
-                  name: 'VC++合集',
-                  icon: Icons.extension_outlined,
-                  onTap: () => _openItemDetail(context, 'msvc_runtime'),
-                ),
-                _ToolEntryData(
-                  name: 'DirectX修复',
-                  icon: Icons.build_outlined,
-                  onTap: () => _openItemDetail(context, 'directx_official'),
-                ),
-                _ToolEntryData(
-                  name: '.NET运行时',
-                  icon: Icons.layers_outlined,
-                  onTap: () => _openItemDetail(context, 'dotnet_runtime'),
-                ),
-                _ToolEntryData(
-                  name: '全部运行库',
-                  icon: Icons.apps_rounded,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const ToolboxCategoryPage(
-                          category: ToolCategory.runtimes,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-
-            const SizedBox(height: AppSpacing.lg),
-
-            // 分类 3: 实用软件
-            _ToolSection(
-              title: '实用软件',
-              items: [
-                _ToolEntryData(
-                  name: '图吧工具箱',
-                  icon: Icons.handyman_outlined,
-                  onTap: () => _openItemDetail(context, 'tbtool'),
-                ),
-                _ToolEntryData(
-                  name: '7-Zip解压',
-                  icon: Icons.folder_zip_outlined,
-                  onTap: () => _openItemDetail(context, '7zip'),
-                ),
-                _ToolEntryData(
-                  name: 'Geek卸载',
-                  icon: Icons.delete_sweep_outlined,
-                  onTap: () => _openItemDetail(context, 'geek_uninstaller'),
-                ),
-                _ToolEntryData(
-                  name: 'Everything',
-                  icon: Icons.search_rounded,
-                  onTap: () => _openItemDetail(context, 'everything'),
-                ),
-                _ToolEntryData(
-                  name: '显卡驱动',
-                  icon: Icons.memory_rounded,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const GpuDriversPage(),
-                      ),
-                    );
-                  },
-                ),
-                _ToolEntryData(
-                  name: '更多软件',
-                  icon: Icons.more_horiz_rounded,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const ToolboxCategoryPage(
-                          category: ToolCategory.software,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-
-            const SizedBox(height: AppSpacing.lg),
-
-            // 分类 4: 诊断与排障
-            _ToolSection(
-              title: '诊断与排障',
-              items: [
-                if (!kIsWeb)
-                  _ToolEntryData(
-                    name: '本机网络检查',
-                    icon: Icons.wifi_tethering_rounded,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const NetworkDiagPage(),
-                        ),
+    final items = ToolboxService().getAllItems();
+    return FyPage(
+      en: 'TOOLBOX',
+      title: '工具箱',
+      body: FyBody(
+        maxWidth: 860,
+        children: [
+          for (final section in _sections) ...[
+            _SectionHeader(en: section.en, cn: section.cn),
+            _TileGrid(
+              children: [
+                for (final entry in section.items)
+                  Builder(
+                    builder: (context) {
+                      final item = entry.itemId == null
+                          ? null
+                          : items
+                                .where((i) => i.id == entry.itemId)
+                                .firstOrNull;
+                      return _Tile(
+                        icon: entry.icon,
+                        label: entry.label,
+                        onTap: () => _open(context, entry, item),
                       );
                     },
                   ),
-                _ToolEntryData(
-                  name: '排障命令',
-                  icon: Icons.terminal_rounded,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const ToolboxCommandsPage(),
-                      ),
-                    );
-                  },
-                ),
               ],
             ),
-
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: 22),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  void _openItemDetail(BuildContext context, String itemId) {
-    final service = ToolboxService();
-    final item = service.getAllItems().firstWhere(
-      (i) => i.id == itemId,
-      orElse: () => service.getAllItems().first,
-    );
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+  void _open(BuildContext context, _Entry entry, ToolboxItem? item) {
+    final pageBuilder = entry.pageBuilder;
+    if (pageBuilder != null) {
+      pushFyPage(context, pageBuilder(context));
+      return;
+    }
+    // 清单里缺 id 时跳过而不是静默展示别的工具
+    if (item == null) return;
+    _showItemSheet(context, item);
+  }
 
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: colorScheme.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              0,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+  /// 工具详情：说明与官网/下载链接。
+  void _showItemSheet(BuildContext context, ToolboxItem item) {
+    final hasDownload =
+        item.downloadUrl != null && item.downloadUrl != item.officialUrl;
+    showFySheet<void>(
+      context,
+      en: 'TOOL',
+      title: item.name,
+      children: [
+        Builder(
+          builder: (sheetContext) {
+            final c = FyColors.of(sheetContext);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                Wrap(
+                  spacing: 6,
                   children: [
-                    Expanded(
-                      child: Text(
-                        item.name,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    if (item.isFoss)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.accentColor.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(AppRadius.badge),
-                        ),
-                        child: Text(
-                          '开源',
-                          style: AppText.micro.copyWith(
-                            color: AppTheme.accentColor,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
+                    if (item.isFoss) const FyTag('开源'),
+                    for (final tag in item.tags) FyTag('#$tag'),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: 10),
                 Text(
                   item.desc,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  style: FyType.text(14, color: c.ink, height: 1.5),
                 ),
-                if (item.detail != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                if (item.detail != null && item.detail!.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  FyPanel(
+                    padding: const EdgeInsets.all(12),
                     child: Text(
                       item.detail!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        height: 1.45,
-                      ),
+                      style: FyType.text(13, color: c.ink2, height: 1.5),
                     ),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.xl),
-                // 按钮栏：复制官网、访问官网，若有下载页则给出下载页按钮
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            visualDensity: VisualDensity.compact,
-                            minimumSize: const Size(0, 40),
-                          ),
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: item.officialUrl));
-                            Navigator.pop(ctx);
-                            showAppSnackBar(
-                              context,
-                              '已复制官网链接',
-                              type: SnackBarType.success,
-                            );
-                          },
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.copy_rounded, size: 14),
-                              SizedBox(width: 4),
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    '复制官网',
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    style: AppText.captionSm,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FyButton(
+                        '复制官网',
+                        kind: FyButtonKind.ghost,
+                        onPressed: () {
+                          Clipboard.setData(
+                            ClipboardData(text: item.officialUrl),
+                          );
+                          HapticFeedback.selectionClick();
+                          Navigator.pop(sheetContext);
+                          showFyToast(sheetContext, '已复制官网链接', tone: FyTone.ok);
+                        },
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      if (item.downloadUrl != null &&
-                          item.downloadUrl != item.officialUrl) ...[
-                        Expanded(
-                          child: FilledButton.tonal(
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              visualDensity: VisualDensity.compact,
-                              minimumSize: const Size(0, 40),
-                            ),
-                            onPressed: () async {
-                              Navigator.pop(ctx);
-                              final uri = Uri.parse(item.downloadUrl!);
-                              await launchUrl(
-                                uri,
-                                mode: LaunchMode.externalApplication,
-                              );
-                            },
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.download_rounded, size: 14),
-                                SizedBox(width: 4),
-                                Flexible(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      '下载页',
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      style: AppText.captionSm,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                      ],
+                    ),
+                    if (hasDownload) ...[
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            visualDensity: VisualDensity.compact,
-                            minimumSize: const Size(0, 40),
-                          ),
-                          onPressed: () async {
-                            Navigator.pop(ctx);
-                            final uri = Uri.parse(item.officialUrl);
-                            await launchUrl(
-                              uri,
-                              mode: LaunchMode.externalApplication,
-                            );
+                        child: FyButton(
+                          '下载页',
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            _launch(sheetContext, item.downloadUrl!);
                           },
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.open_in_browser_rounded, size: 14),
-                              SizedBox(width: 4),
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    '访问官网',
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    style: AppText.captionSm,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                     ],
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FyButton(
+                        '访问官网',
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          _launch(sheetContext, item.officialUrl);
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _ToolEntryData {
-  final String name;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _ToolEntryData({
-    required this.name,
-    required this.icon,
-    required this.onTap,
-  });
-}
-
-/// Material 3 分类部分
-class _ToolSection extends StatelessWidget {
-  final String title;
-  final List<_ToolEntryData> items;
-
-  const _ToolSection({
-    required this.title,
-    required this.items,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
-          child: Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.3,
-            ),
-          ),
-        ),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: items.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
-            crossAxisSpacing: AppSpacing.sm,
-            mainAxisSpacing: AppSpacing.sm,
-            childAspectRatio: 0.80,
-          ),
-          itemBuilder: (context, index) {
-            final entry = items[index];
-            return _M3ToolCard(entry: entry);
+            );
           },
         ),
       ],
     );
   }
+
+  /// 系统浏览器打开；解析失败给一条明确的错误提示。
+  Future<void> _launch(BuildContext context, String raw) async {
+    final uri = Uri.tryParse(raw);
+    if (uri == null) {
+      if (context.mounted) {
+        showFyToast(context, '无效的链接', tone: FyTone.danger);
+      }
+      return;
+    }
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      showFyToast(context, '无法打开系统浏览器，请复制链接手动打开', tone: FyTone.warn);
+      await Clipboard.setData(ClipboardData(text: raw));
+    }
+  }
 }
 
-/// 纯正 Material 3 功能入口卡片
-class _M3ToolCard extends StatelessWidget {
-  final _ToolEntryData entry;
+/// 分区标题：黄色短杠 + 英文眉标 + 中文名。
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.en, required this.cn});
 
-  const _M3ToolCard({required this.entry});
+  final String en;
+  final String cn;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Card(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: colorScheme.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.4),
-          width: 1,
-        ),
+    final c = FyColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Container(width: 14, height: 3, color: c.mark),
+          const SizedBox(width: 8),
+          FyEyebrow(en),
+          const SizedBox(width: 10),
+          Text(cn, style: FyType.disp(15, weight: 700, color: c.ink)),
+        ],
       ),
-      child: InkWell(
-        onTap: entry.onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+    );
+  }
+}
+
+/// 磁贴网格：宽屏 4 列，窄屏 2 列。
+class _TileGrid extends StatelessWidget {
+  const _TileGrid({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = MediaQuery.sizeOf(context).width >= 560 ? 4 : 2;
+    final rows = (children.length + columns - 1) ~/ columns;
+    return Column(
+      children: [
+        for (var r = 0; r < rows; r++)
+          Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(14),
+              for (var col = 0; col < columns; col++)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right: col == columns - 1 ? 0 : 10,
+                      bottom: 10,
+                    ),
+                    child: r * columns + col < children.length
+                        ? children[r * columns + col]
+                        : null,
+                  ),
                 ),
-                child: Icon(
-                  entry.icon,
-                  size: 24,
-                  color: colorScheme.onSecondaryContainer,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                entry.name,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onSurface,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-              ),
             ],
+          ),
+      ],
+    );
+  }
+}
+
+/// 工具磁贴：图标方块 + 名称。
+class _Tile extends StatelessWidget {
+  const _Tile({required this.icon, required this.label, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FyColors.of(context);
+    return Semantics(
+      button: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          onHighlightChanged: (_) => HapticFeedback.selectionClick(),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          child: Container(
+            height: 86,
+            decoration: BoxDecoration(
+              color: c.panel,
+              border: Border.all(color: c.rule),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 26, color: c.ink2),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: FyType.text(13, weight: 600, color: c.ink),
+                ),
+              ],
+            ),
           ),
         ),
       ),

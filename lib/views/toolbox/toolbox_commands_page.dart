@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
+import '../../models/toolbox_item_model.dart';
 import '../../services/toolbox_service.dart';
-import '../common/empty_state.dart';
-import '../common/responsive_center.dart';
-import 'widgets/command_card.dart';
 
+/// 排障维护命令：静态清单，本地搜索；点命令块即复制，管理员命令在提示里注明。
 class ToolboxCommandsPage extends StatefulWidget {
   const ToolboxCommandsPage({super.key});
 
@@ -14,87 +14,137 @@ class ToolboxCommandsPage extends StatefulWidget {
 }
 
 class _ToolboxCommandsPageState extends State<ToolboxCommandsPage> {
-  final ToolboxService _toolboxService = ToolboxService();
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
+  String _keyword = '';
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final commands = _searchQuery.isEmpty
-        ? _toolboxService.getAllCommands()
-        : _toolboxService.searchCommands(_searchQuery);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('排障维护命令'),
-      ),
-      body: ResponsiveCenter(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: '搜索排障命令（如 sfc, winsock, 蓝屏）...',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear_rounded, size: 18),
-                          onPressed: () {
-                            setState(() {
-                              _searchController.clear();
-                              _searchQuery = '';
-                            });
-                          },
-                        )
-                      : null,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: 0,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    borderSide: BorderSide.none,
-                  ),
-                  filled: true,
-                  fillColor: theme.colorScheme.surfaceContainerHighest,
-                ),
-                onChanged: (val) {
-                  setState(() {
-                    _searchQuery = val;
-                  });
-                },
-              ),
-            ),
-            Expanded(
-              child: commands.isEmpty
-                  ? const EmptyState(
-                      icon: Icons.search_off_rounded,
-                      title: '未找到相关排障命令',
-                      subtitle: '尝试搜索常见词：sfc、dns、ip 或 修复。',
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                      ),
-                      itemCount: commands.length,
-                      itemBuilder: (context, index) {
-                        return CommandCard(cmd: commands[index]);
-                      },
-                    ),
-            ),
-          ],
-        ),
+    final commands = ToolboxService().getAllCommands().where(_matches).toList();
+    return FyPage(
+      en: 'COMMANDS',
+      title: '排障维护命令',
+      body: FyBody(
+        maxWidth: 860,
+        children: [
+          FySearchField(
+            hint: '搜索排障命令（如 sfc, winsock, 蓝屏）...',
+            onChanged: (v) => setState(() => _keyword = v),
+          ),
+          const SizedBox(height: 16),
+          if (commands.isEmpty)
+            const FyEmpty('未找到相关排障命令', subtitle: '尝试搜索常见词：sfc、dns、ip 或 修复。')
+          else
+            for (final cmd in commands) ...[
+              _CommandCard(cmd: cmd),
+              const SizedBox(height: 12),
+            ],
+        ],
       ),
     );
   }
+
+  bool _matches(TroubleshootCommand cmd) {
+    if (_keyword.isEmpty) return true;
+    final k = _keyword.toLowerCase();
+    return cmd.title.toLowerCase().contains(k) ||
+        cmd.description.toLowerCase().contains(k) ||
+        cmd.command.toLowerCase().contains(k);
+  }
 }
 
+class _CommandCard extends StatelessWidget {
+  const _CommandCard({required this.cmd});
+
+  final TroubleshootCommand cmd;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FyColors.of(context);
+    final risky = cmd.riskLevel != CommandRiskLevel.safe;
+    return FyPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FyTag(cmd.riskLevel.label, tone: risky ? FyTone.warn : FyTone.ok),
+              if (cmd.requireAdmin) const FyTag('管理员', tone: FyTone.accent),
+              Expanded(
+                child: Text(
+                  cmd.title,
+                  style: FyType.disp(
+                    14,
+                    weight: 700,
+                    color: c.ink,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            cmd.description,
+            style: FyType.text(13, color: c.ink2, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+          // 整块命令可点复制：技术员线下指导时最常用的动作
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: () => _copy(context),
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: c.panel2,
+                  border: Border.all(color: c.rule),
+                ),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '> ${cmd.command}',
+                        style: FyType.mono(13, color: c.ink),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(Icons.copy_outlined, size: 16, color: c.dim),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(Icons.help_outline, size: 14, color: c.dim),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  cmd.riskLevel.description,
+                  style: FyType.text(12, color: c.dim, height: 1.4),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _copy(BuildContext context) {
+    Clipboard.setData(ClipboardData(text: cmd.command));
+    HapticFeedback.selectionClick();
+    showFyToast(
+      context,
+      cmd.requireAdmin ? '已复制命令！请在【管理员终端】中粘贴运行' : '已复制命令到剪贴板',
+      tone: FyTone.ok,
+    );
+  }
+}

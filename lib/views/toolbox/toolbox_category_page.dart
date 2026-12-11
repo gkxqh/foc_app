@@ -1,112 +1,142 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../models/toolbox_item_model.dart';
 import '../../services/toolbox_service.dart';
-import '../common/empty_state.dart';
-import '../common/responsive_center.dart';
-import 'widgets/software_card.dart';
 
+/// 分类工具清单：本地过滤搜索，行内直接复制/打开链接。
 class ToolboxCategoryPage extends StatefulWidget {
-  final ToolCategory category;
-
   const ToolboxCategoryPage({super.key, required this.category});
+
+  final ToolCategory category;
 
   @override
   State<ToolboxCategoryPage> createState() => _ToolboxCategoryPageState();
 }
 
 class _ToolboxCategoryPageState extends State<ToolboxCategoryPage> {
-  final ToolboxService _toolboxService = ToolboxService();
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
+  String _keyword = '';
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final allCategoryItems = _toolboxService.getItemsByCategory(widget.category);
-    final items = _searchQuery.isEmpty
-        ? allCategoryItems
-        : allCategoryItems.where((item) {
-            final q = _searchQuery.toLowerCase();
-            return item.name.toLowerCase().contains(q) ||
-                item.desc.toLowerCase().contains(q) ||
-                item.tags.any((t) => t.toLowerCase().contains(q));
-          }).toList();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.category.label),
-      ),
-      body: ResponsiveCenter(
-        child: Column(
-          children: [
-            // 搜索框
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: '搜索此分类下的工具或标签...',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear_rounded, size: 18),
-                          onPressed: () {
-                            setState(() {
-                              _searchController.clear();
-                              _searchQuery = '';
-                            });
-                          },
-                        )
-                      : null,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: 0,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    borderSide: BorderSide.none,
-                  ),
-                  filled: true,
-                  fillColor: theme.colorScheme.surfaceContainerHighest,
-                ),
-                onChanged: (val) {
-                  setState(() {
-                    _searchQuery = val;
-                  });
-                },
-              ),
-            ),
-
-            // 软件列表
-            Expanded(
-              child: items.isEmpty
-                  ? const EmptyState(
-                      icon: Icons.search_off_rounded,
-                      title: '未找到匹配软件',
-                      subtitle: '尝试换个关键词搜索。',
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                      ),
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        return SoftwareCard(item: items[index]);
-                      },
-                    ),
-            ),
-          ],
-        ),
+    final items = ToolboxService()
+        .getItemsByCategory(widget.category)
+        .where(_matches)
+        .toList();
+    return FyPage(
+      en: 'TOOLS',
+      title: widget.category.label,
+      body: FyBody(
+        maxWidth: 860,
+        children: [
+          FySearchField(
+            hint: '搜索此分类下的工具或标签...',
+            onChanged: (v) => setState(() => _keyword = v),
+          ),
+          const SizedBox(height: 16),
+          if (items.isEmpty)
+            const FyEmpty('未找到匹配软件', subtitle: '尝试换个关键词搜索。')
+          else
+            for (final item in items) ...[
+              _ToolCard(item: item),
+              const SizedBox(height: 10),
+            ],
+        ],
       ),
     );
   }
+
+  bool _matches(ToolboxItem item) {
+    if (_keyword.isEmpty) return true;
+    final k = _keyword.toLowerCase();
+    if (item.name.toLowerCase().contains(k)) return true;
+    if (item.desc.toLowerCase().contains(k)) return true;
+    return item.tags.any((t) => t.toLowerCase().contains(k));
+  }
 }
 
+/// 工具卡片：名称 + 开源标记 + 标签 + 说明，底部复制/下载/官网。
+class _ToolCard extends StatelessWidget {
+  const _ToolCard({required this.item});
+
+  final ToolboxItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FyColors.of(context);
+    final hasDownload =
+        item.downloadUrl != null && item.downloadUrl != item.officialUrl;
+    return FyPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  item.name,
+                  style: FyType.disp(15, weight: 700, color: c.ink),
+                ),
+              ),
+              if (item.isFoss) const FyTag('开源'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(item.desc, style: FyType.text(13, color: c.ink2, height: 1.5)),
+          if (item.tags.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [for (final tag in item.tags) FyTag('#$tag')],
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              FyButton(
+                '复制官网',
+                kind: FyButtonKind.ghost,
+                onPressed: () => _copy(context, item.officialUrl),
+              ),
+              const Spacer(),
+              if (hasDownload)
+                FyButton(
+                  '下载页',
+                  onPressed: () => _launch(context, item.downloadUrl!),
+                ),
+              if (hasDownload) const SizedBox(width: 10),
+              FyButton(
+                '访问官网',
+                onPressed: () => _launch(context, item.officialUrl),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _copy(BuildContext context, String url) {
+    Clipboard.setData(ClipboardData(text: url));
+    HapticFeedback.selectionClick();
+    showFyToast(context, '已复制官网链接', tone: FyTone.ok);
+  }
+
+  Future<void> _launch(BuildContext context, String raw) async {
+    final uri = Uri.tryParse(raw);
+    if (uri == null) {
+      if (context.mounted) {
+        showFyToast(context, '无效的链接', tone: FyTone.danger);
+      }
+      return;
+    }
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      showFyToast(context, '无法打开系统浏览器，已复制链接', tone: FyTone.warn);
+      await Clipboard.setData(ClipboardData(text: raw));
+    }
+  }
+}

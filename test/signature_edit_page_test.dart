@@ -90,12 +90,18 @@ void main() {
     await gesture.up();
     await t.pumpAndSettle();
 
-    // 确认流程内部有真实栅格化（export → toImage），需在 runAsync 里等待完成
+    // 确认流程内部有真实栅格化（export → toImage + PNG 编码），
+    // 需在 runAsync 里等待完成；新版引擎 PNG 编码变慢，300ms 会不够
     await t.runAsync(() async {
       await t.tap(find.text('确认签名'));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 2000));
     });
     await t.pumpAndSettle();
+    // 先自行卸载页面，让路由 pop 引发的焦点变更微任务
+    // 在 FocusManager 存活期间跑完；留到框架 teardown 才卸载
+    // 会排在 FocusManager.dispose 之后（used after disposed）
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 100));
 
     expect(result, isNotNull);
     expect(result!.startsWith('data:image/png;base64,'), isTrue);
