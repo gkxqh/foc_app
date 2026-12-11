@@ -5,11 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'core/layout/window_class.dart';
-import 'core/theme/app_theme.dart';
+import 'fy/fy.dart';
 import 'providers/auth_provider.dart';
 import 'providers/config_provider.dart';
 import 'providers/dev_options_provider.dart';
-import 'providers/navigation_provider.dart';
 import 'providers/overhaul_provider.dart';
 import 'providers/plaza_provider.dart';
 import 'providers/ticket_provider.dart';
@@ -23,9 +22,9 @@ void main() async {
 
   // 全局 edge-to-edge：内容延伸到系统栏之后（系统栏透明）。
   // Android 15+ 本就会强制该行为，显式开启让 Android 14 及以下表现一致，
-  // 页面 inset 由 AppBarTheme 与 SafeArea 统一消费。
+  // 页面 inset 由 SafeArea 统一消费。
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(AppTheme.lightSystemUi);
+  SystemChrome.setSystemUIOverlayStyle(FySystemUi.light);
 
   final authProvider = AuthProvider();
   await authProvider.initialize();
@@ -42,7 +41,7 @@ void main() async {
   final themeProvider = ThemeProvider();
   await themeProvider.load();
 
-  // 大修模块：启动恢复凭据并静默重登（首页/活动页卡片显隐依赖探测结果）
+  // 大修模块：启动恢复凭据并静默重登（工作台大修面板显隐依赖探测结果）
   final overhaulProvider = OverhaulProvider();
   unawaited(overhaulProvider.restoreSession());
 
@@ -102,11 +101,9 @@ class _FeiyangAppState extends State<FeiyangApp> {
         // 开发者选项：异步读取本地偏好，读取前为默认关闭态
         ChangeNotifierProvider(create: (_) => DevOptionsProvider()..load()),
         ChangeNotifierProvider(create: (_) => UpdateProvider()),
-        // 自定义底栏导航
-        ChangeNotifierProvider(create: (_) => NavigationProvider()..load()),
       ],
       // Consumer 必须位于 MultiProvider 内部：订阅主题偏好变化，
-      // 保证软件设置页切换深色模式/文字大小时 MaterialApp 立即重建生效
+      // 保证切换深色模式/文字大小时 MaterialApp 立即重建生效
       child: Consumer<ThemeProvider>(
         builder: (context, theme, child) {
           return MaterialApp(
@@ -116,19 +113,27 @@ class _FeiyangAppState extends State<FeiyangApp> {
             navigatorKey: WidgetLinkService.navigatorKey,
             // 全局 SnackBar：401 登出提示在无页面上下文时也能弹出
             scaffoldMessengerKey: rootScaffoldMessengerKey,
-            theme: AppTheme.lightTheme,
-            darkTheme: AppTheme.darkTheme,
+            theme: FyTheme.light(),
+            darkTheme: FyTheme.dark(),
             themeMode: theme.themeMode,
             builder: (context, child) {
-              // 全局文字缩放（软件设置 → 界面设置）；
-              // 布局覆盖（开发者选项）挂在 Navigator 之上，所有路由的断点函数统一受控
-              return MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(theme.textScale)),
-                child: Consumer<DevOptionsProvider>(
-                  builder: (_, dev, inner) =>
-                      LayoutOverride(mode: dev.layoutMode, child: inner!),
-                  child: child!,
+              // 底色与方格底纹铺在最底层：所有页面的 Scaffold 背景透明，
+              // 露出这一层（包括还没迁到设计系统的旧页面）
+              return ColoredBox(
+                color: FyColors.of(context).paper,
+                child: FyGround(
+                  child: MediaQuery(
+                    // 全局文字缩放（我的 → 外观）；
+                    // 布局覆盖（开发者选项）挂在 Navigator 之上，所有路由的断点函数统一受控
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: TextScaler.linear(theme.textScale),
+                    ),
+                    child: Consumer<DevOptionsProvider>(
+                      builder: (_, dev, inner) =>
+                          LayoutOverride(mode: dev.layoutMode, child: inner!),
+                      child: child!,
+                    ),
+                  ),
                 ),
               );
             },

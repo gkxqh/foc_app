@@ -10,7 +10,7 @@ const double kContentMaxWidth = 600;
 /// 600-720 之间的窄展开态继续走居中单列
 const double kTwoPaneMinWidth = 720;
 
-/// 侧边导航（NavigationRail）的最小宽度阈值
+/// 侧边导航（宽屏左侧栏）的最小宽度阈值
 const double kSideNavMinWidth = 600;
 
 /// Material 3 窗口宽度分级（https://m3.material.io/foundations/layout/app-layout/window-size-classes）
@@ -88,7 +88,7 @@ bool useTwoPane(BuildContext context) {
   }
 }
 
-/// 是否应使用侧边导航（NavigationRail）而非底部导航栏
+/// 是否应使用左侧侧栏而非底部标签栏
 bool useSideNavigation(BuildContext context) {
   switch (LayoutOverride.of(context)) {
     case LayoutMode.compact:

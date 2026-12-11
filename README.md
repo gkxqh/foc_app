@@ -56,11 +56,13 @@
 
 ```
 lib/
-├── core/          # 网络层、接口常量、主题、共享文案
+├── core/          # 网络层、接口常量、共享文案
+├── fy/            # 设计系统：令牌、深浅主题、切角形状、动效与基础组件
 ├── models/        # 数据实体与序列化
 ├── services/      # RESTful API 交互
 ├── providers/     # 业务状态管理
-└── views/         # 页面（首页 / 活动 / 我的 Tab + 子页面）
+├── shell/         # 应用骨架：工作台 / 服务 / 我的
+└── views/         # 各功能页面与子页面
 ```
 
 ## 快速开始
@@ -84,6 +86,9 @@ flutter run             # 连接 iOS / Android 真机或模拟器
 ```bash
 flutter analyze     # 静态检查
 flutter test        # 单元测试 + Widget 测试
+
+# 设计预览：把新界面在深浅主题、各种尺寸下渲染成图片（build/design_preview/）
+flutter test test/design_preview_test.dart --dart-define=FY_PREVIEW=true --update-goldens
 ```
 
 应用图标源图处理脚本（需先在 `assets/icon/` 放置源图）：

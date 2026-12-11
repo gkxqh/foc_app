@@ -15,7 +15,6 @@ import '../common/page_insets.dart';
 import '../../views/overhaul/overhaul_login_manager_page.dart';
 import 'about_page.dart';
 import 'developer_options_page.dart';
-import 'nav_settings_page.dart';
 
 /// 软件设置：界面外观（主题模式、文字大小、应用图标）与关于信息。
 /// 偏好持久化在本地，仅影响本设备。
@@ -335,27 +334,6 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                ListTile(
-                  leading: const Icon(
-                    Icons.dashboard_customize_outlined,
-                    color: AppTheme.primaryBlue,
-                  ),
-                  title: const Text('底栏菜单编辑'),
-                  subtitle: Text(
-                    '自定义底栏图标位置、顺序及显示/隐藏',
-                    style: AppText.captionSm.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const NavSettingsPage()),
-                    );
-                  },
-                ),
-                const Divider(height: 1),
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   child: Column(

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dynamic_icon_plus/flutter_dynamic_icon_plus.dart';
 
-import '../main_scaffold.dart';
+import '../../shell/home_shell.dart';
 
 /// 启动入口：按平台决定是否续接开屏。
 ///
@@ -19,7 +19,7 @@ class LaunchGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb || !Platform.isIOS) return const MainScaffold();
+    if (kIsWeb || !Platform.isIOS) return const HomeShell();
     return const IconSplashPage();
   }
 }
@@ -77,7 +77,7 @@ class _IconSplashPageState extends State<IconSplashPage> {
       child: AnimatedSwitcher(
         duration: _fadeDuration,
         child: _entered
-            ? const MainScaffold(key: ValueKey('main'))
+            ? const HomeShell(key: ValueKey('main'))
             : Container(
                 key: const ValueKey('splash'),
                 color: Colors.black,

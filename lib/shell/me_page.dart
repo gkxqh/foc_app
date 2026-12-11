@@ -1,0 +1,353 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../fy/fy.dart';
+import '../providers/auth_provider.dart';
+import '../providers/theme_provider.dart';
+import '../providers/update_provider.dart';
+import '../views/auth/login_page.dart';
+import '../views/profile/history_page.dart';
+import '../views/home/scan_give_page.dart';
+import '../views/home/tech_id_card_page.dart';
+import '../views/profile/about_page.dart';
+import '../views/profile/app_settings_page.dart';
+import '../views/profile/feedback_page.dart';
+import '../views/profile/settings_page.dart';
+
+/// 我的：身份卡，以及报修、外观、账号、通用四组设置。
+///
+/// 主题和文字大小在这里直接调；资料、邮箱、通行密钥、设备管理在飞扬账号
+/// 网页端（account.feiyang.ac.cn），这里只放入口。
+class MePage extends StatelessWidget {
+  const MePage({super.key});
+
+  static const accountCenter = 'https://account.feiyang.ac.cn';
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final theme = context.watch<ThemeProvider>();
+    final version = context.watch<UpdateProvider>().currentVersion;
+    final user = auth.user;
+    final nickname = user?.nickname.isNotEmpty == true ? user!.nickname : '同学';
+
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          const FyTopBar(en: 'ACCOUNT', title: '我的'),
+          Expanded(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1040),
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    Fy.pagePad,
+                    Fy.pagePad,
+                    Fy.pagePad,
+                    32 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: [
+                    FyIn(child: _identity(context, auth, nickname)),
+                    const SizedBox(height: 28),
+                    FyIn(
+                      index: 1,
+                      child: FySection(
+                        first: true,
+                        en: 'REPAIR',
+                        cn: '报修',
+                        children: [
+                          FyActionRow(
+                            '历史工单',
+                            meta: '已结束的报修',
+                            first: true,
+                            onTap: () => _requireLogin(
+                              context,
+                              (_) => const HistoryPage(),
+                            ),
+                          ),
+                          FyActionRow(
+                            '扫一扫',
+                            meta: auth.isTechnician
+                                ? '扫码接单 / 登录其他设备'
+                                : '扫码登录其他设备',
+                            onTap: () => _requireLogin(
+                              context,
+                              (_) => const ScanGivePage(title: '扫一扫'),
+                            ),
+                          ),
+                          if (auth.isTechnician)
+                            FyActionRow(
+                              '技术员证',
+                              onTap: () =>
+                                  pushFyPage(context, const TechIdCardPage()),
+                            ),
+                        ],
+                      ),
+                    ),
+                    FyIn(
+                      index: 2,
+                      child: FySection(
+                        en: 'APPEARANCE',
+                        cn: '外观',
+                        children: [
+                          _InlineControl(
+                            label: '主题',
+                            first: true,
+                            child: FySegmented(
+                              options: const ['跟随系统', '浅色', '深色'],
+                              current: switch (theme.themeMode) {
+                                ThemeMode.light => 1,
+                                ThemeMode.dark => 2,
+                                ThemeMode.system => 0,
+                              },
+                              onChanged: (i) =>
+                                  theme.setThemeMode(ThemeMode.values[i]),
+                            ),
+                          ),
+                          _InlineControl(
+                            label: '文字大小',
+                            child: FySegmented(
+                              options: ThemeProvider.textScaleLabels,
+                              current: theme.textScaleIndex,
+                              onChanged: (i) => theme.setTextScale(
+                                ThemeProvider.textScales[i],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FyIn(
+                      index: 3,
+                      child: FySection(
+                        en: 'ACCOUNT',
+                        cn: '账号',
+                        children: [
+                          FyActionRow(
+                            '个人设置',
+                            meta: '修改个人资料',
+                            first: true,
+                            onTap: () => _requireLogin(
+                              context,
+                              (_) => const SettingsPage(),
+                            ),
+                          ),
+                          FyActionRow(
+                            '飞扬账号',
+                            meta: '资料 / 邮箱 / 通行密钥 / 设备',
+                            onTap: () => _openAccountCenter(context),
+                          ),
+                          if (auth.isLoggedIn)
+                            FyActionRow(
+                              '退出登录',
+                              danger: true,
+                              onTap: () => _logout(context),
+                            ),
+                        ],
+                      ),
+                    ),
+                    FyIn(
+                      index: 4,
+                      child: FySection(
+                        en: 'GENERAL',
+                        cn: '通用',
+                        children: [
+                          FyActionRow(
+                            '软件设置',
+                            meta: '开发者选项 / 桌面图标',
+                            first: true,
+                            onTap: () =>
+                                pushFyPage(context, const AppSettingsPage()),
+                          ),
+                          FyActionRow(
+                            '问题反馈',
+                            onTap: () =>
+                                pushFyPage(context, const FeedbackPage()),
+                          ),
+                          FyActionRow(
+                            '关于云上飞扬',
+                            onTap: () => pushFyPage(context, const AboutPage()),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Center(
+                      child: FyMono(
+                        version.isEmpty
+                            ? '// SCU FEIYANG CLUB · FOC'
+                            : '// SCU FEIYANG CLUB · FOC · v$version',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 身份卡：切角头像 + 昵称 + 编号 + 角色、校区标签。
+  Widget _identity(BuildContext context, AuthProvider auth, String nickname) {
+    final c = FyColors.of(context);
+    final user = auth.user;
+    final avatar = user?.avatarUrl;
+    final Widget intro = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const FyEyebrow('FEIYANG ACCOUNT', slash: true),
+        const SizedBox(height: 2),
+        Text(
+          auth.isLoggedIn ? nickname : '未登录',
+          style: FyType.disp(22, weight: 700, color: c.ink, height: 1.2),
+        ),
+        const SizedBox(height: 6),
+        FyMono(
+          auth.isLoggedIn ? 'UID ${user?.uid ?? ''}' : 'NOT SIGNED IN',
+          size: 11,
+        ),
+        if (auth.isLoggedIn) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              FyTag(
+                switch (user?.role) {
+                  'technician' => '技术员',
+                  'admin' => '管理员',
+                  _ => '普通用户',
+                },
+                tone: user?.role == 'technician' || user?.role == 'admin'
+                    ? FyTone.accent
+                    : FyTone.neutral,
+              ),
+              if (user?.campus.isNotEmpty == true) FyTag(user!.campus),
+            ],
+          ),
+        ],
+      ],
+    );
+    final Widget face = FyAvatar(
+      fallback: nickname,
+      image: avatar != null && avatar.isNotEmpty
+          ? CachedNetworkImageProvider(avatar)
+          : null,
+    );
+    void login() => pushFyPage(context, const LoginPage());
+    final narrow = MediaQuery.sizeOf(context).width < 420;
+    return FyPanel(
+      accentEdge: true,
+      cut: true,
+      // 窄屏放不下并排的头像、文字和登录按钮时，按钮另起一行
+      child: narrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    face,
+                    const SizedBox(width: 16),
+                    Expanded(child: intro),
+                  ],
+                ),
+                if (!auth.isLoggedIn) ...[
+                  const SizedBox(height: 12),
+                  FyButton('登录', expand: true, onPressed: login),
+                ],
+              ],
+            )
+          : Row(
+              children: [
+                face,
+                const SizedBox(width: 16),
+                Expanded(child: intro),
+                if (!auth.isLoggedIn) ...[
+                  const SizedBox(width: 12),
+                  FyButton('登录', onPressed: login),
+                ],
+              ],
+            ),
+    );
+  }
+
+  /// 需要登录的操作：未登录先去登录页，回来还没登录才提示。
+  Future<void> _requireLogin(BuildContext context, WidgetBuilder page) async {
+    final auth = context.read<AuthProvider>();
+    if (!auth.isLoggedIn) {
+      await pushFyPage(context, const LoginPage());
+      if (!context.mounted) return;
+      if (auth.isLoggedIn) {
+        await pushFyPage(context, page(context));
+      } else {
+        showFyToast(context, '登录后即可使用这个功能');
+      }
+      return;
+    }
+    await pushFyPage(context, page(context));
+  }
+
+  Future<void> _logout(BuildContext context) async {
+    final ok = await showFyConfirm(
+      context,
+      en: 'SIGN OUT',
+      title: '退出登录',
+      body: '退出后需要重新登录才能接单和查看工单。',
+      confirmText: '退出',
+      danger: true,
+    );
+    if (!ok || !context.mounted) return;
+    await context.read<AuthProvider>().logout();
+    if (!context.mounted) return;
+    showFyToast(context, '已退出登录');
+  }
+
+  Future<void> _openAccountCenter(BuildContext context) async {
+    final opened = await launchUrl(
+      Uri.parse(accountCenter),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && context.mounted) {
+      showFyToast(context, '打不开浏览器，请在浏览器里打开 account.feiyang.ac.cn');
+    }
+  }
+}
+
+/// 设置区里的一行控件：字段名在上，控件占满一行。
+class _InlineControl extends StatelessWidget {
+  const _InlineControl({
+    required this.label,
+    required this.child,
+    this.first = false,
+  });
+
+  final String label;
+  final Widget child;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FyColors.of(context);
+    return Container(
+      padding: EdgeInsets.only(top: first ? 0 : 14, bottom: 14),
+      decoration: BoxDecoration(
+        border: first ? null : Border(top: BorderSide(color: c.rule)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: FyType.text(14, weight: 500, color: c.ink2)),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    );
+  }
+}

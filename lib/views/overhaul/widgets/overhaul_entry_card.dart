@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../main_scaffold.dart';
 import '../../../providers/overhaul_provider.dart';
 
 /// 大修活动入口卡片（首页 / 活动页共用）。
@@ -39,13 +38,7 @@ class OverhaulEntryCard extends StatelessWidget {
         shadowColor: const Color(0x141966d2),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          onTap: () {
-            // 优先跳转底栏「大修」Tab(与大修主页一致,含身份自动进入);
-            // 用户在底栏设置隐藏了大修 Tab 时,才打开独立的大修页面
-            if (!MainScaffold.trySwitchToTab('overhaul')) {
-              onTap?.call();
-            }
-          },
+          onTap: onTap,
           child: Container(
             padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
