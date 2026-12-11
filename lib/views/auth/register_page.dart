@@ -2,11 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../providers/auth_provider.dart';
-import '../common/app_snackbar.dart';
-import '../common/page_insets.dart';
-import '../common/responsive_center.dart';
 import 'complete_profile_page.dart';
 import 'privacy_consent.dart';
 
@@ -31,11 +28,23 @@ class _RegisterPageState extends State<RegisterPage> {
     super.dispose();
   }
 
+  // 短信验证码常需跨应用取：一键粘贴并校验 4-6 位数字
+  Future<void> _pasteCode() async {
+    final data = await Clipboard.getData('text/plain');
+    if (!mounted) return;
+    final code = data?.text?.trim() ?? '';
+    if (RegExp(r'^\d{4,6}$').hasMatch(code)) {
+      _codeController.text = code;
+    } else {
+      showFyToast(context, '剪贴板中没有可用的验证码', tone: FyTone.warn);
+    }
+  }
+
   void _sendCode() async {
     final phone = _phoneController.text.trim();
     // 长度 + 纯数字双重校验，防止含非数字字符的输入透传到服务端
     if (!RegExp(r'^\d{11}$').hasMatch(phone)) {
-      showAppSnackBar(context, '请输入正确的11位手机号码', type: SnackBarType.error);
+      showFyToast(context, '请输入正确的11位手机号码', tone: FyTone.danger);
       return;
     }
 
@@ -45,10 +54,9 @@ class _RegisterPageState extends State<RegisterPage> {
 
     if (!mounted) return;
     if (res.success) {
-      showAppSnackBar(context, '验证码已发送，请注意查收', type: SnackBarType.success);
+      showFyToast(context, '验证码已发送，请注意查收', tone: FyTone.ok);
     } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(res.message ?? '验证码发送失败')));
+      showFyToast(context, res.message ?? '验证码发送失败', tone: FyTone.danger);
     }
   }
 
@@ -57,11 +65,11 @@ class _RegisterPageState extends State<RegisterPage> {
     final code = _codeController.text.trim();
 
     if (phone.isEmpty) {
-      showAppSnackBar(context, '请填写手机号码', type: SnackBarType.error);
+      showFyToast(context, '请填写手机号码', tone: FyTone.danger);
       return;
     }
     if (code.isEmpty) {
-      showAppSnackBar(context, '请输入短信验证码', type: SnackBarType.error);
+      showFyToast(context, '请输入短信验证码', tone: FyTone.danger);
       return;
     }
 
@@ -73,165 +81,104 @@ class _RegisterPageState extends State<RegisterPage> {
     if (!mounted) return;
 
     if (res.success) {
-      showAppSnackBar(context, '注册成功！', type: SnackBarType.success);
+      showFyToast(context, '注册成功！', tone: FyTone.ok);
       // 完善资料后一路退回首页；跳过也在该页内完成
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const CompleteProfilePage()),
       );
     } else if (res.raw?['status'] == 'already_registered') {
-      showAppSnackBar(context, '该手机号已注册，请返回直接登录', type: SnackBarType.warning);
+      showFyToast(context, '该手机号已注册，请返回直接登录', tone: FyTone.warn);
     } else {
-      showAppSnackBar(context, res.message ?? '验证码错误或注册失败', type: SnackBarType.error);
+      showFyToast(
+        context,
+        res.message ?? '验证码错误或注册失败',
+        tone: FyTone.danger,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final c = FyColors.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('新用户注册')),
-      body: ResponsiveCenter(
-        child: SingleChildScrollView(
-          padding: pageListPadding(context, horizontal: 24, top: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return FyPage(
+      en: 'REGISTER',
+      title: '新用户注册',
+      body: FyBody(
+        maxWidth: 480,
+        children: [
+          const FyBrand(
+            eyebrow: 'FEIYANG',
+            en: 'CREATE ACCOUNT',
+            zh: '创建云上飞扬账号',
+            size: 26,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '注册后即可报修，账号与微信小程序互通',
+            style: FyType.text(13, color: c.dim, height: 1.6),
+          ),
+          const SizedBox(height: 28),
+          FyField(
+            controller: _phoneController,
+            label: '手机号码',
+            hint: '请输入手机号',
+            keyboardType: TextInputType.phone,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(11),
+            ],
+            prefix: const Icon(Icons.phone_android),
+          ),
+          const SizedBox(height: 16),
+          // 底对齐：标签在输入框上方，发送按钮只跟输入框本体对齐
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Center(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: Image.asset(
-                    'assets/icon/icon.png',
-                    width: 72,
-                    height: 72,
-                    fit: BoxFit.contain,
+              Expanded(
+                child: FyField(
+                  controller: _codeController,
+                  label: '短信验证码',
+                  keyboardType: TextInputType.number,
+                  prefix: FyIconButton(
+                    icon: Icons.content_paste,
+                    size: 18,
+                    label: '粘贴验证码',
+                    onTap: _pasteCode,
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              Center(
-                child: Text(
-                  '创建云上飞扬账号',
-                  style: AppText.titleApp.copyWith(color: AppTheme.primaryBlue),
-                ),
-              ),
-              Center(
-                child: Text(
-                  '注册后即可报修，账号与微信小程序互通',
-                  style: AppText.caption.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              TextField(
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(11),
-                ],
-                decoration: InputDecoration(
-                  labelText: '手机号码',
-                  hintText: '请输入手机号',
-                  prefixIcon: const Icon(Icons.phone_android_rounded),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _codeController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: '短信验证码',
-                        hintText: '',
-                        prefixIcon: const Icon(Icons.lock_clock_outlined),
-                        // 短信验证码常需跨应用取：一键粘贴并校验 4-6 位数字
-                        suffixIcon: IconButton(
-                          icon: const Icon(
-                            Icons.content_paste_rounded,
-                            size: 18,
-                          ),
-                          tooltip: '粘贴验证码',
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            final data = await Clipboard.getData('text/plain');
-                            final code = data?.text?.trim() ?? '';
-                            if (RegExp(r'^\d{4,6}$').hasMatch(code)) {
-                              _codeController.text = code;
-                            } else {
-                              showAppSnackBarOn(
-                                messenger,
-                                '剪贴板中没有可用的验证码',
-                                type: SnackBarType.warning,
-                              );
-                            }
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  // 不固定 56 高：验证码输入框随文字缩放变高时按钮同步对齐
-                  OutlinedButton(
-                    onPressed: auth.isCountingDown ? null : _sendCode,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(64, 56),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                    ),
-                    child: Text(
-                      auth.isCountingDown ? '${auth.countdown}s' : '发送',
-                      style: AppText.captionSm,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              ElevatedButton(
-                onPressed: auth.isLoading ? null : _register,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                child: auth.isLoading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Text('注册并登录', style: AppText.bodyLg),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '已有账号？',
-                    style: AppText.captionSm.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      minimumSize: const Size(0, 36),
-                    ),
-                    child: const Text('返回登录'),
-                  ),
-                ],
+              const SizedBox(width: 10),
+              FyButton(
+                auth.isCountingDown ? '${auth.countdown}s' : '发送',
+                kind: FyButtonKind.ghost,
+                onPressed: auth.isCountingDown ? null : _sendCode,
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 28),
+          FyButton(
+            '注册并登录',
+            large: true,
+            expand: true,
+            busy: auth.isLoading,
+            onPressed: auth.isLoading ? null : _register,
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text('已有账号？', style: FyType.text(13, color: c.dim)),
+              FyButton(
+                '返回登录',
+                kind: FyButtonKind.ghost,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foc_app/core/constants/api_constants.dart';
+import 'package:foc_app/fy/fy.dart' show FyField;
 import 'package:foc_app/models/user_model.dart';
 import 'package:foc_app/providers/auth_provider.dart';
 import 'package:foc_app/views/auth/complete_profile_page.dart';
@@ -32,16 +33,16 @@ void main() {
     await tester.pumpWidget(_wrap(const RegisterPage()));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.widgetWithText(TextField, '手机号码'),
-      '123',
-    );
+    await tester.enterText(find.widgetWithText(FyField, '手机号码'), '123');
     await tester.tap(find.text('发送'));
     await tester.pump();
 
     expect(find.text('请输入正确的11位手机号码'), findsOneWidget);
     // 倒计时未启动，发送按钮仍可点
     expect(find.text('发送'), findsOneWidget);
+    // toast 有 2 秒驻留定时器，测试结束前泵完，避免 pending-timer 断言
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('CompleteProfilePage 渲染：昵称/校区默认值与跳过', (tester) async {
@@ -84,6 +85,9 @@ void main() {
     await tester.pump();
 
     expect(find.text('昵称不能为空'), findsOneWidget);
+    // toast 有 2 秒驻留定时器，测试结束前泵完，避免 pending-timer 断言
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
   });
 
   test('ApiConstants 注册端点路径与服务端文件名一致', () {

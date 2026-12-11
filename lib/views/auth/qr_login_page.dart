@@ -6,10 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/qr_login_service.dart';
-import '../common/responsive_center.dart';
 
 /// 扫码登录出码页（待登录设备）：展示 `[fylogin];session_id` 二维码并轮询会话，
 /// 已登录设备在「个人中心 → 扫一扫」扫描并确认后，本机直接完成登录（不消耗短信）。
@@ -163,46 +162,50 @@ class _QrLoginPageState extends State<QrLoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+    final c = FyColors.of(context);
     final showOverlay = _status != QrPollStatus.pending || _createError != null;
+    final waitingScan =
+        _scanned && _status == QrPollStatus.pending && !_finishing;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('扫码登录')),
-      body: ResponsiveCenter(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xxl),
-          child: Column(
-            children: [
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                '用已登录的手机打开“云上飞扬”，在个人中心点“扫一扫”扫描下方二维码',
-                textAlign: TextAlign.center,
-                style: AppText.body.copyWith(height: 1.5),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                      border: Border.all(
-                        color: Theme.of(context).dividerColor,
-                      ),
-                    ),
-                    child: _session == null
-                        ? const SizedBox(
-                            width: 220,
-                            height: 220,
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        : QrImageView(
+    return FyPage(
+      en: 'QR LOGIN',
+      title: '扫码登录',
+      body: FyBody(
+        maxWidth: 480,
+        children: [
+          Text(
+            '用已登录的手机打开“云上飞扬”，在个人中心点“扫一扫”扫描下方二维码',
+            textAlign: TextAlign.center,
+            style: FyType.text(14, color: c.ink2, height: 1.6),
+          ),
+          const SizedBox(height: 28),
+          Center(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // 固定白底黑码：深色模式下也保证最大对比度可扫
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: c.rule),
+                  ),
+                  child: _session == null
+                      ? const SizedBox(
+                          width: 220,
+                          height: 220,
+                          child: Center(
+                            child: SizedBox(
+                              width: 120,
+                              child: FyProgress(),
+                            ),
+                          ),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: QrImageView(
                             data: _session!.qrPayload,
                             version: QrVersions.auto,
                             size: 220,
-                            // 固定白底黑码：深色模式下也保证最大对比度可扫
                             eyeStyle: const QrEyeStyle(
                               eyeShape: QrEyeShape.square,
                               color: Colors.black,
@@ -212,37 +215,38 @@ class _QrLoginPageState extends State<QrLoginPage> {
                               color: Colors.black,
                             ),
                           ),
-                  ),
-                  if (showOverlay)
-                    Positioned.fill(
-                      child: Material(
-                        color: Colors.black.withValues(alpha: 0.72),
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(AppRadius.card),
-                          onTap: _creating ? null : _createSession,
+                        ),
+                ),
+                if (showOverlay)
+                  Positioned.fill(
+                    child: Semantics(
+                      button: !_creating,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _creating ? null : _createSession,
+                        child: ColoredBox(
+                          color: c.ink.withValues(alpha: 0.88),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(
-                                Icons.refresh_rounded,
-                                color: Colors.white,
-                                size: 40,
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
+                              Icon(Icons.refresh, color: c.paper, size: 36),
+                              const SizedBox(height: 10),
                               Text(
                                 _createError != null ? '点击重试' : _overlayText,
-                                style: AppText.body.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
+                                textAlign: TextAlign.center,
+                                style: FyType.text(
+                                  15,
+                                  weight: 700,
+                                  color: c.paper,
                                 ),
                               ),
                               if (_createError == null) ...[
                                 const SizedBox(height: 4),
                                 Text(
                                   '点击刷新',
-                                  style: AppText.captionSm.copyWith(
-                                    color: Colors.white70,
+                                  style: FyType.text(
+                                    12,
+                                    color: c.paper.withValues(alpha: 0.72),
                                   ),
                                 ),
                               ],
@@ -251,54 +255,48 @@ class _QrLoginPageState extends State<QrLoginPage> {
                         ),
                       ),
                     ),
-                  if (_finishing)
-                    const Positioned.fill(
-                      child: ColoredBox(
-                        color: Colors.white70,
-                        child: Center(child: CircularProgressIndicator()),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (_scanned && _status == QrPollStatus.pending && !_finishing)
-                    const Padding(
-                      padding: EdgeInsets.only(right: 6),
-                      child: Icon(
-                        Icons.check_circle_rounded,
-                        size: 18,
-                        color: AppTheme.accentColor,
-                      ),
-                    ),
-                  Flexible(
-                    child: Text(
-                      _statusText,
-                      textAlign: TextAlign.center,
-                      style: AppText.body.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: _createError != null
-                            ? AppTheme.errorRed
-                            : (_scanned ? AppTheme.accentColor : null),
+                  ),
+                if (_finishing)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: c.paper.withValues(alpha: 0.86),
+                      child: Center(
+                        child: SizedBox(
+                          width: 140,
+                          child: FyProgress(),
+                        ),
                       ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              Text(
-                '二维码仅本次有效',
-                textAlign: TextAlign.center,
-                style: AppText.captionSm.copyWith(
-                  color: onSurfaceVariant,
-                  height: 1.5,
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (waitingScan) ...[
+                Icon(Icons.check, size: 16, color: c.accentInk),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  _statusText,
+                  textAlign: TextAlign.center,
+                  style: FyType.text(
+                    14,
+                    weight: 600,
+                    color: _createError != null
+                        ? c.danger
+                        : (_scanned ? c.accentInk : c.ink),
+                  ),
                 ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 32),
+          const Center(child: FyMono('二维码仅本次有效 · 过期后点击重新生成', size: 11)),
+        ],
       ),
     );
   }

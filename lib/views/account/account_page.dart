@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../fy/fy.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/account_center_service.dart';
+import '../../services/auth_service.dart';
 import '../auth/login_page.dart';
 
 /// 账号与安全：飞扬账号的原生内嵌页。
@@ -35,30 +38,32 @@ class _AccountPageState extends State<AccountPage> {
 
   Future<void> _reload() async {
     final auth = context.read<AuthProvider>();
-    AccountCenterService.instance.updateToken(auth.authToken);
+    // 令牌每次请求现取；遇 401 先让主会话续期再重试（access 仅 15 分钟有效）
+    AccountCenterService.instance.bind(
+      token: () => auth.authToken,
+      refresh: auth.refreshAccessToken,
+    );
     final res = await AccountCenterService.instance.summary();
     if (!mounted) return;
-    final unauthorized = res['status'] == 'unauthorized' || res['success'] != true;
-    if (unauthorized && auth.isJwtAccount == false) {
-      // legacy token 未关联身份：升级引导态
-      setState(() {
-        _loading = false;
+    final unauthorized = res['status'] == 'unauthorized';
+    setState(() {
+      _loading = false;
+      if (unauthorized && auth.isJwtAccount == false) {
+        // legacy token 未关联身份：升级引导态
         _linked = false;
         _error = res['message']?.toString();
-      });
-      return;
-    }
-      setState(() {
-        _loading = false;
-        _linked = res['success'] == true;
-        if (res['success'] == true) {
-          _identity = res['identity'] as Map<String, dynamic>?;
-          _passkeyCount = (res['passkey_count'] as num?)?.toInt() ?? 0;
-          _error = null;
-        } else {
-          _error = res['message']?.toString() ?? '加载失败';
-        }
-      });
+        return;
+      }
+      // 网络异常 / 暂时无法续期：保持已关联，展示错误并允许下拉重试
+      _linked = true;
+      if (res['success'] == true) {
+        _identity = res['identity'] as Map<String, dynamic>?;
+        _passkeyCount = (res['passkey_count'] as num?)?.toInt() ?? 0;
+        _error = null;
+      } else {
+        _error = res['message']?.toString() ?? '加载失败';
+      }
+    });
   }
 
   @override
@@ -115,6 +120,11 @@ class _AccountPageState extends State<AccountPage> {
     };
 
     return [
+      // 加载失败（网络异常 / 暂时无法续期）：保留已有关联，提示并支持下拉重试
+      if (_error != null) ...[
+        FyNotice(_error!, tone: FyTone.warn),
+        const SizedBox(height: 14),
+      ],
       // 身份卡
       FyPanel(
         cut: true,
@@ -183,6 +193,11 @@ class _AccountPageState extends State<AccountPage> {
             '更换头像',
             meta: avatarUrl == null ? '未设置' : '已设置',
             onTap: _changeAvatar,
+          ),
+          FyActionRow(
+            '更换手机号',
+            meta: phoneMasked.isEmpty ? '未绑定' : '当前 $phoneMasked',
+            onTap: _changePhone,
           ),
         ],
       ),
@@ -292,7 +307,7 @@ class _AccountPageState extends State<AccountPage> {
     );
     if (file == null || !mounted) return;
     showFyToast(context, '正在上传头像…');
-    final res = await AccountCenterService.instance.uploadAvatar(file.path);
+    final res = await AccountCenterService.instance.uploadAvatar(file);
     if (!mounted) return;
     if (res['success'] == true) {
       showFyToast(context, '头像已更新', tone: FyTone.ok);
@@ -306,6 +321,146 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  // ─────────────── 更换手机号 ───────────────
+
+  /// 只验证新手机号（用户已登录，身份由登录态确定）：向新号发验证码，再凭验证码完成换绑
+  Future<void> _changePhone() async {
+    final authService = AuthService();
+    final phoneCtrl = TextEditingController();
+    final codeCtrl = TextEditingController();
+    var sent = false;
+    var sending = false;
+    var busy = false;
+    var countdown = 0;
+    Timer? timer;
+    void startCountdown(void Function() rebuild) {
+      countdown = 60;
+      rebuild();
+      timer?.cancel();
+      timer = Timer.periodic(const Duration(seconds: 1), (t) {
+        countdown--;
+        if (countdown <= 0) t.cancel();
+        rebuild();
+      });
+    }
+
+    await showFySheet<void>(
+      context,
+      en: 'PHONE',
+      title: '更换手机号',
+      children: [
+        StatefulBuilder(
+          builder: (context, setSheetState) {
+            final validPhone = RegExp(
+              r'^1\d{10}$',
+            ).hasMatch(phoneCtrl.text.trim());
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FyField(
+                  controller: phoneCtrl,
+                  label: '新手机号',
+                  hint: '11 位手机号',
+                  keyboardType: TextInputType.phone,
+                  enabled: !sent,
+                  onChanged: (_) => setSheetState(() {}),
+                ),
+                const SizedBox(height: 12),
+                // 底对齐：标签在输入框上方，发送按钮只跟输入框本体对齐
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: FyField(
+                        controller: codeCtrl,
+                        label: '验证码',
+                        hint: '6 位数字',
+                        keyboardType: TextInputType.number,
+                        enabled: sent,
+                        onChanged: (_) => setSheetState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FyButton(
+                      sending
+                          ? '发送中…'
+                          : countdown > 0
+                          ? '${countdown}s'
+                          : (sent ? '重新发送' : '发送验证码'),
+                      kind: FyButtonKind.ghost,
+                      onPressed: validPhone && countdown == 0 && !sending && !busy
+                          ? () async {
+                              setSheetState(() => sending = true);
+                              final res = await authService.newPhone(
+                                phoneCtrl.text.trim(),
+                              );
+                              if (!context.mounted) return;
+                              setSheetState(() => sending = false);
+                              if (res.success) {
+                                setSheetState(() => sent = true);
+                                startCountdown(() => setSheetState(() {}));
+                                showFyToast(
+                                  context,
+                                  '验证码已发送至新手机号',
+                                  tone: FyTone.ok,
+                                );
+                              } else {
+                                showFyToast(
+                                  context,
+                                  res.message ?? '发送失败，请稍后重试',
+                                  tone: FyTone.danger,
+                                );
+                              }
+                            }
+                          : null,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                FyButton(
+                  busy ? '换绑中…' : '确认换绑',
+                  large: true,
+                  expand: true,
+                  onPressed: sent && codeCtrl.text.trim().length == 6 && !busy
+                      ? () async {
+                          setSheetState(() => busy = true);
+                          final res = await authService.verifyNewPhone(
+                            codeCtrl.text.trim(),
+                          );
+                          if (!context.mounted) return;
+                          setSheetState(() => busy = false);
+                          if (res.success) {
+                            final newPhone = phoneCtrl.text.trim();
+                            timer?.cancel();
+                            Navigator.pop(context);
+                            showFyToast(context, '手机号已更换', tone: FyTone.ok);
+                            // 令牌不变：资料、缓存与本机保存的账号改到新号，账号页随后重载
+                            final auth = context.read<AuthProvider>();
+                            await auth.onPhoneChanged(
+                              auth.user?.phone ?? '',
+                              newPhone,
+                            );
+                            if (!context.mounted) return;
+                            _reload();
+                          } else {
+                            showFyToast(
+                              context,
+                              res.message ?? '验证码错误或已过期',
+                              tone: FyTone.danger,
+                            );
+                          }
+                        }
+                      : null,
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+    timer?.cancel();
+  }
+
   // ─────────────── 邮箱绑定 ───────────────
 
   Future<void> _bindEmail() async {
@@ -313,6 +468,7 @@ class _AccountPageState extends State<AccountPage> {
     final codeCtrl = TextEditingController();
     var sent = false;
     var sending = false;
+    var busy = false;
     await showFySheet<void>(
       context,
       en: 'EMAIL',
@@ -327,10 +483,13 @@ class _AccountPageState extends State<AccountPage> {
                 label: '邮箱',
                 hint: '用于接收验证码与服务邮件',
                 keyboardType: TextInputType.emailAddress,
+                enabled: !sent,
                 onChanged: (_) => setSheetState(() {}),
               ),
               const SizedBox(height: 12),
+              // 底对齐：标签在输入框上方，发送按钮只跟输入框本体对齐
               Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
                     child: FyField(
@@ -339,13 +498,14 @@ class _AccountPageState extends State<AccountPage> {
                       hint: '6 位数字',
                       keyboardType: TextInputType.number,
                       enabled: sent,
+                      onChanged: (_) => setSheetState(() {}),
                     ),
                   ),
                   const SizedBox(width: 10),
                   FyButton(
                     sending ? '发送中…' : '发送验证码',
                     kind: FyButtonKind.ghost,
-                    onPressed: emailCtrl.text.contains('@') && !sending
+                    onPressed: emailCtrl.text.contains('@') && !sending && !busy
                         ? () async {
                             setSheetState(() => sending = true);
                             final res = await AccountCenterService.instance
@@ -369,16 +529,18 @@ class _AccountPageState extends State<AccountPage> {
               ),
               const SizedBox(height: 18),
               FyButton(
-                '绑定',
+                busy ? '绑定中…' : '绑定',
                 large: true,
                 expand: true,
-                onPressed: sent && codeCtrl.text.trim().length == 6
+                onPressed: sent && codeCtrl.text.trim().length == 6 && !busy
                     ? () async {
+                        setSheetState(() => busy = true);
                         final res = await AccountCenterService.instance.emailBind(
                           emailCtrl.text.trim(),
                           codeCtrl.text.trim(),
                         );
                         if (!context.mounted) return;
+                        setSheetState(() => busy = false);
                         if (res['success'] == true) {
                           Navigator.pop(context);
                           showFyToast(context, '邮箱已绑定', tone: FyTone.ok);

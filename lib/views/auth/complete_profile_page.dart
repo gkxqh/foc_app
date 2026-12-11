@@ -2,15 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/api_constants.dart';
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
-import '../common/app_snackbar.dart';
-import '../common/page_insets.dart';
-import '../common/responsive_center.dart';
 
 /// 注册成功后的资料完善引导（2026-09-14 新增）：昵称 + 校区，可跳过。
-/// 头像等其他资料稍后在「设置」页补充，此处保持最短路径进 App。
+/// 头像等其他资料稍后在「我的」页补充，此处保持最短路径进 App。
 class CompleteProfilePage extends StatefulWidget {
   const CompleteProfilePage({super.key});
 
@@ -49,7 +46,7 @@ class _CompleteProfilePageState extends State<CompleteProfilePage> {
   void _save() async {
     final nickname = _nicknameController.text.trim();
     if (nickname.isEmpty) {
-      showAppSnackBar(context, '昵称不能为空', type: SnackBarType.error);
+      showFyToast(context, '昵称不能为空', tone: FyTone.danger);
       return;
     }
 
@@ -68,97 +65,63 @@ class _CompleteProfilePageState extends State<CompleteProfilePage> {
     if (!mounted) return;
 
     if (ok) {
-      showAppSnackBar(context, '资料已保存', type: SnackBarType.success);
-      _finish();
+      showFyToast(context, '资料已保存', tone: FyTone.ok);
     } else {
-      showAppSnackBar(context, '保存失败，请稍后可在设置中修改', type: SnackBarType.error);
-      _finish();
+      showFyToast(
+        context,
+        '保存失败，请稍后可在「我的」页修改',
+        tone: FyTone.danger,
+      );
     }
+    _finish();
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('完善资料'),
-        actions: [
-          TextButton(
-            onPressed: _finish,
-            child: Text(
-              '跳过',
-              style: AppText.body.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
+    final c = FyColors.of(context);
+    return FyPage(
+      en: 'PROFILE',
+      title: '完善资料',
+      actions: [
+        FyButton('跳过', kind: FyButtonKind.ghost, onPressed: _finish),
+      ],
+      body: FyBody(
+        maxWidth: 480,
+        children: [
+          Text(
+            '欢迎使用云上飞扬',
+            style: FyType.disp(26, weight: 700, color: c.ink, height: 1.3),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '昵称和校区会展示在报修工单中，方便技术员联系您（可稍后在「我的」页修改）',
+            style: FyType.text(13, color: c.dim, height: 1.6),
+          ),
+          const SizedBox(height: 28),
+          FyField(
+            controller: _nicknameController,
+            label: '用户昵称',
+            hint: '怎么称呼您？',
+            maxLength: 20,
+            prefix: const Icon(Icons.person_outline),
+          ),
+          const SizedBox(height: 16),
+          FySelect(
+            label: '所在校区',
+            options: ApiConstants.campuses,
+            value: _campus,
+            onChanged: (v) => setState(() => _campus = v),
+          ),
+          const SizedBox(height: 28),
+          FyButton(
+            '保存并进入',
+            large: true,
+            expand: true,
+            busy: auth.isLoading,
+            onPressed: auth.isLoading ? null : _save,
           ),
         ],
-      ),
-      body: ResponsiveCenter(
-        child: SingleChildScrollView(
-          padding: pageListPadding(context, horizontal: 24, top: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Text(
-                  '欢迎使用云上飞扬 🎉',
-                  style: AppText.titleApp.copyWith(color: AppTheme.primaryBlue),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Center(
-                child: Text(
-                  '昵称和校区会展示在报修工单中，方便技术员联系您（可稍后在设置中修改）',
-                  textAlign: TextAlign.center,
-                  style: AppText.caption.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    height: 1.5,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              TextField(
-                controller: _nicknameController,
-                maxLength: 20,
-                decoration: const InputDecoration(
-                  labelText: '用户昵称',
-                  hintText: '怎么称呼您？',
-                  prefixIcon: Icon(Icons.person_outline_rounded),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              DropdownButtonFormField<String>(
-                initialValue: _campus,
-                decoration: const InputDecoration(
-                  labelText: '所在校区',
-                  prefixIcon: Icon(Icons.school_rounded),
-                ),
-                items: ApiConstants.campuses
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                    .toList(),
-                onChanged: (v) => setState(() => _campus = v!),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              ElevatedButton(
-                onPressed: auth.isLoading ? null : _save,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                child: auth.isLoading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Text('保存并进入', style: AppText.bodyLg),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

@@ -173,7 +173,7 @@ class WidgetSnapshotService {
   };
 
   /// 渲染排序：可操作状态最优先（技术员先看「待我确认」，用户先看「待你确认」），
-  /// 其余按流转顺序。与 App 内状态色映射同源（app_theme.dart）。
+  /// 其余按流转顺序。与 App 内工单状态的语义色同源（ticket_status.dart 的 ticketStatusTone）。
   @visibleForTesting
   static int priority(String status, {required bool technician}) {
     switch (status.trim().toLowerCase()) {

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:cross_file/cross_file.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -24,6 +25,10 @@ class ApiResponse<T> {
   });
 }
 
+/// 一次续期的结果。只有 [rejected] 才代表登录态确实救不回来；
+/// [unavailable]（超时、断网、IdP 5xx）时登录态必须原样保留。
+enum RefreshOutcome { rotated, rejected, unavailable }
+
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
   factory ApiClient() => _instance;
@@ -35,13 +40,20 @@ class ApiClient {
   // legacy —— focapi 30 天随机串（短信/扫码/注册登录），无续期，401 即重登。
   String? _refreshToken;
   String _tokenKind = 'legacy';
-  Future<bool>? _refreshing; // 401 并发时的单飞刷新
+  Future<RefreshOutcome>? _refreshing; // 401 并发时的单飞刷新
+
+  /// 登录态确定失效（legacy 401，或 JWT 续期被 IdP 拒绝）且本地已清空后触发
   Function()? onUnauthorized;
+
+  /// JWT 续期成功、新令牌对已落库后触发（参数为新的 access / refresh）。
+  /// 持有令牌副本的地方（本机保存的账号）据此同步，否则副本里的 refresh 随轮换作废
+  void Function(String accessToken, String refreshToken)? onSessionRotated;
 
   String? get accessToken => _accessToken;
   String? get refreshToken => _refreshToken;
   String get tokenKind => _tokenKind;
   bool get isJwtToken => _tokenKind == 'jwt';
+  bool get hasRefreshToken => _refreshToken != null && _refreshToken!.isNotEmpty;
 
   ApiClient._internal() {
     _dio = Dio(
@@ -71,34 +83,79 @@ class ApiClient {
           return handler.next(response);
         },
         onError: (DioException e, handler) async {
-          // P3：JWT 令牌 401 → 单飞静默续期 → 重试一次原请求。
-          // 刷新失败（refresh 过期/被吊销）才落到旧的 401 清登出逻辑。
-          if (e.response?.statusCode == 401 &&
+          if (e.response?.statusCode != 401) return handler.next(e);
+          final opts = e.requestOptions;
+          final retried = opts.extra['fyauth_retried'] == true;
+
+          // 请求发出后令牌已被别的请求续期：直接带新令牌重试，不再续期一次
+          //（多余的一次轮换会白白消耗 refresh，旧 refresh 一旦被重放还会触发整族吊销）
+          final sent = opts.headers['Authorization'];
+          if (!retried &&
               isJwtToken &&
-              _refreshToken != null &&
-              _refreshToken!.isNotEmpty &&
-              e.requestOptions.extra['fyauth_retried'] != true) {
-            final ok = await refreshSession();
-            if (ok) {
-              final opts = e.requestOptions
-                ..extra['fyauth_retried'] = true
-                ..headers['Authorization'] = 'Bearer $_accessToken';
-              try {
-                final retry = await _dio.fetch(opts);
-                return handler.resolve(retry);
-              } on DioException catch (retryErr) {
-                return handler.next(retryErr);
-              }
+              _accessToken != null &&
+              sent != null &&
+              sent != 'Bearer $_accessToken') {
+            return _retryInto(opts, handler);
+          }
+
+          // P3：JWT 令牌 401 → 单飞静默续期 → 重试一次原请求
+          if (!retried && isJwtToken && hasRefreshToken) {
+            final outcome = await refreshSessionDetailed();
+            if (outcome == RefreshOutcome.rotated) {
+              return _retryInto(opts, handler);
             }
+            if (outcome == RefreshOutcome.rejected) {
+              // 续期被 IdP 明确拒绝：令牌已在续期流程里清空，这里只负责通知登出
+              onUnauthorized?.call();
+              return handler.next(e);
+            }
+            // 暂时不可用（超时/断网/IdP 5xx）：保留登录态，把这次请求当作网络异常返回。
+            // 绝不能在此清令牌——那等于一次网络抖动就作废 30 天的登录凭证
+            return handler.next(
+              DioException(
+                requestOptions: opts,
+                type: DioExceptionType.connectionError,
+                error: e.error,
+                message: '网络异常，暂时无法刷新登录状态，请稍后重试',
+              ),
+            );
           }
-          if (e.response?.statusCode == 401) {
-            clearToken();
-            onUnauthorized?.call();
-          }
+
+          // legacy 令牌 401，或续期后重试仍 401：登录态确定失效
+          await clearToken();
+          onUnauthorized?.call();
           return handler.next(e);
         },
       ),
     );
+  }
+
+  /// 带当前令牌重试一次。FormData 只能被消费一次，续期后重试必须重建表单
+  /// （由发起方在 extra['fyauth_form_builder'] 里提供构建函数）
+  Future<Response<dynamic>> _retry(RequestOptions opts) async {
+    opts.extra['fyauth_retried'] = true;
+    opts.headers['Authorization'] = 'Bearer $_accessToken';
+    final rebuild = opts.extra['fyauth_form_builder'];
+    if (opts.data is FormData && rebuild is FormData Function()) {
+      opts.data = rebuild();
+    }
+    return _dio.fetch(opts);
+  }
+
+  /// 重试结果交还拦截器链；重试自身抛出的异常也作为错误继续传递。
+  /// 重试仍 401 时，登出通知已由重试请求自己那一轮拦截器发出，这里只转发错误
+  Future<void> _retryInto(RequestOptions opts, ErrorInterceptorHandler handler) async {
+    try {
+      handler.resolve(await _retry(opts));
+    } on DioException catch (retryErr) {
+      handler.next(retryErr);
+    }
+  }
+
+  /// 仅测试使用：替换底层 HTTP 适配器（模拟 401 / 5xx 等响应）
+  @visibleForTesting
+  void debugUseAdapter(HttpClientAdapter adapter) {
+    _dio.httpClientAdapter = adapter;
   }
 
   Future<void> init() async {
@@ -135,22 +192,36 @@ class ApiClient {
 
   /// 静默续期（单飞）：并发 401 只发一次刷新，其余共享结果。
   /// 返回 true 表示拿到新令牌且已落库，调用方可重试原请求。
-  Future<bool> refreshSession() {
+  Future<bool> refreshSession() async =>
+      await refreshSessionDetailed() == RefreshOutcome.rotated;
+
+  /// 静默续期，带结果性质。rejected 时本地令牌已清空；unavailable 时原样保留
+  Future<RefreshOutcome> refreshSessionDetailed() {
     return _refreshing ??= _doRefreshSession().whenComplete(() {
       _refreshing = null;
     });
   }
 
-  Future<bool> _doRefreshSession() async {
+  Future<RefreshOutcome> _doRefreshSession() async {
     final refresh = _refreshToken;
-    if (refresh == null || refresh.isEmpty) return false;
+    if (refresh == null || refresh.isEmpty) return RefreshOutcome.rejected;
     try {
       final pair = await OidcService.refresh(refresh);
-      await setAuthSession(accessToken: pair.accessToken, refreshToken: pair.refreshToken);
-      return true;
+      await setAuthSession(
+        accessToken: pair.accessToken,
+        refreshToken: pair.refreshToken,
+      );
+      onSessionRotated?.call(pair.accessToken, pair.refreshToken);
+      return RefreshOutcome.rotated;
+    } on OidcException catch (e) {
+      if (e.kind == OidcErrorKind.rejected) {
+        // refresh 已轮换/过期/被吊销：清本地令牌（登出通知由外层 401 路径触发）
+        await clearToken();
+        return RefreshOutcome.rejected;
+      }
+      return RefreshOutcome.unavailable;
     } catch (_) {
-      // refresh 已轮换/过期/被吊销：清登出（onUnauthorized 由外层 401 路径触发）
-      return false;
+      return RefreshOutcome.unavailable;
     }
   }
 
@@ -221,7 +292,9 @@ class ApiClient {
       final bytes = await file.readAsBytes();
       // web 端文件名可能是 blob URL 派生的空名，兜底扩展名保证服务端/七牛可识别类型
       final filename = _uploadFileName(file.name, uuid);
-      final formData = FormData.fromMap({
+
+      // 表单按需构建：令牌过期时拦截器续期后会重试一次，而 FormData 只能消费一次
+      FormData buildForm() => FormData.fromMap({
         'key': 'fyMiniprogam/$uuid',
         'file': MultipartFile.fromBytes(
           bytes,
@@ -234,8 +307,11 @@ class ApiClient {
 
       final response = await _dio.post(
         ApiConstants.userAvatar,
-        data: formData,
-        options: Options(contentType: 'multipart/form-data'),
+        data: buildForm(),
+        options: Options(
+          contentType: 'multipart/form-data',
+          extra: {'fyauth_form_builder': buildForm},
+        ),
       );
 
       dynamic resData = response.data;

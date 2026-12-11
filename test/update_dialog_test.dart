@@ -5,6 +5,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foc_app/models/app_update_model.dart';
 import 'package:foc_app/providers/update_provider.dart';
+import 'package:foc_app/fy/fy.dart' show FyDialog;
 import 'package:foc_app/views/common/update_dialog.dart';
 import 'package:provider/provider.dart';
 
@@ -56,14 +57,14 @@ void main() {
   testWidgets('简单文案：弹窗渲染标题、版本行与操作按钮', (tester) async {
     await seedAndOpenDialog(tester, changelog: '## 更新\n\n- 修复若干问题');
 
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(FyDialog), findsOneWidget);
     expect(find.text('发现新版本'), findsOneWidget);
     expect(find.text('最新版本 v1.1.0，当前 v1.0.9'), findsOneWidget);
     expect(find.text('立即更新'), findsOneWidget);
     expect(find.text('以后再说'), findsOneWidget);
     expect(find.text('忽略此版本'), findsOneWidget);
     // 弹窗内容有实际尺寸（不是不可见的零尺寸框）
-    final rect = tester.getRect(find.byType(AlertDialog));
+    final rect = tester.getRect(find.byType(FyDialog));
     expect(rect.width, greaterThan(100));
     expect(rect.height, greaterThan(100));
   });
@@ -77,10 +78,10 @@ void main() {
 
     await seedAndOpenDialog(tester, changelog: changelog);
 
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(FyDialog), findsOneWidget);
     expect(find.text('发现新版本'), findsOneWidget);
     expect(find.text('立即更新'), findsOneWidget);
-    final rect = tester.getRect(find.byType(AlertDialog));
+    final rect = tester.getRect(find.byType(FyDialog));
     expect(rect.width, greaterThan(100));
     expect(rect.height, greaterThan(100));
     // Markdown 内容在限高区域内正常布局

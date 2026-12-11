@@ -1,7 +1,8 @@
 import 'dart:io';
 
-/// 小组件色板单一生成源：状态色与 lib/core/theme/app_theme.dart 同源。
-/// 改色值时同步修改（App 侧改 app_theme.dart，这里同步镜像），然后运行：
+/// 小组件色板单一生成源。状态色是桌面小组件自己的色板：
+/// App 内工单状态的色调见 lib/core/constants/ticket_status.dart（ticketStatusTone →
+/// 设计系统语义色），两边各自维护，不再共用一份色值。然后运行：
 ///   dart run tool/gen_widget_colors.dart
 /// 重新生成 values/ 与 values-night/ 两份 widget_colors.xml，
 /// XML 不再手工维护，避免「App - 浅色 XML - 深色 XML」三处漂移。
@@ -18,7 +19,7 @@ void main() {
     ('widget_button_ghost', '#F0F2F5', '#2A2C30'),
   ];
 
-  // 状态色：与 AppTheme.getStatusColor 同源（2026-09-11 校准版）。
+  // 状态色（小组件自有色板，2026-09-11 校准版）。
   // 深色版仅提亮 confirming：#B8860B 深金在深底上对比度不足，其余两版一致。
   const status = <(String, String, String)>[
     ('widget_status_pending', '#4187F2', '#4187F2'),
@@ -64,7 +65,7 @@ void main() {
   final files = <(String, String)>[
     (
       '$resDir/values/widget_colors.xml',
-      render('小组件色板：状态色与 lib/core/theme/app_theme.dart 同源', all),
+      render('小组件色板（桌面小组件自有色板）', all),
     ),
     ('$resDir/values-night/widget_colors.xml', renderNight(all)),
   ];

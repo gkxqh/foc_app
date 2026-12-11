@@ -49,8 +49,7 @@ Future<void> enterOverhaulTechWorkbench(BuildContext context) async {
 }
 
 /// 大修主页（身份选择页）：
-/// 当前活动横幅 → 身份二选一（技术员/现场值班，大切角面板）→ 更多服务
-/// （机主查询/管理后台，次级切角面板）。
+/// 当前活动横幅 → 身份入口（技术员 / 现场值班，大切角面板）→ 管理后台。
 /// 选择身份后持久化记忆并绑定活动；冷启动后首次进入大修 Tab 自动进入
 /// 对应工作台；右上角「切换身份」返回本页且不丢失登录状态。
 class OverhaulHomePage extends StatefulWidget {

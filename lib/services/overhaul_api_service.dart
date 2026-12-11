@@ -7,7 +7,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/overhaul_constants.dart';
-import '../core/network/api_client.dart' show ApiResponse;
+import '../core/network/api_client.dart';
 import '../models/overhaul/overhaul_directory.dart';
 import '../models/overhaul/overhaul_models.dart';
 // Web 端启用 XHR withCredentials（跨源 Cookie 会话必需）；移动端为空实现
@@ -47,6 +47,10 @@ class OverhaulApiService {
   String? _cookie;
   OverhaulAuthState? _auth;
 
+  // 主 App 登出或切换账号后置位：技术员会话绑定的是飞扬账号，此后 auth.me 带回的
+  // 旧技术员一律忽略（值班/管理员会话与账号无关，不受影响），直到凭新账号重新绑定成功
+  bool _techSessionDetached = false;
+
   // ===== 本地凭据 =====
   String? _dutyCode;
   String? _adminUsername;
@@ -74,6 +78,7 @@ class OverhaulApiService {
   /// 启动时恢复凭据并静默重登
   Future<void> restoreSession() async {
     final prefs = await SharedPreferences.getInstance();
+    _techSessionDetached = prefs.getBool(_kTechDetached) ?? false;
     _dutyCode = prefs.getString('overhaul_duty_code');
     _adminUsername = prefs.getString('overhaul_admin_username');
     _adminPassword = prefs.getString('overhaul_admin_password');
@@ -330,7 +335,12 @@ class OverhaulApiService {
   }) async {
     final res = await get<Map<String, dynamic>>('auth.me');
     if (res.success && res.data != null) {
-      _auth = OverhaulAuthState.fromJson(res.data!);
+      final state = OverhaulAuthState.fromJson(res.data!);
+      // 大修后端没有独立的技术员登出端点，旧会话 cookie 仍会被服务端认出来；
+      // 主账号已经换了人，就不能再认这个技术员位
+      _auth = _techSessionDetached
+          ? OverhaulAuthState(staff: state.staff, technician: null)
+          : state;
       return ApiResponse<OverhaulAuthState>(
         success: true,
         statusCode: res.statusCode,
@@ -346,8 +356,24 @@ class OverhaulApiService {
     );
   }
 
+  /// 主 App 登出或切换账号时调用：让当前技术员会话立即失效（见 [_techSessionDetached]）。
+  /// 标记落本地存储：Web 端会话 cookie 存在浏览器里，刷新页面后仍在，标记不能只放内存
+  Future<void> detachTechnicianSession() async {
+    _techSessionDetached = true;
+    _auth = OverhaulAuthState(staff: _auth?.staff, technician: null);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kTechDetached, true);
+    } catch (_) {}
+  }
+
+  static const _kTechDetached = 'overhaul_tech_detached';
+
   /// 主 App 登录 token(shared_preferences 与主 ApiClient 同键 'access_token')
   Future<String?> readAppToken() async {
+    // 飞扬账号的 access 仅 15 分钟有效：交给大修后端之前先让主会话续期，
+    // 否则冷启动后第一次绑定送出去的多半是已过期的令牌（legacy 令牌无 refresh，此处直接返回）
+    await ApiClient().refreshSession();
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('access_token');
     return (token != null && token.isNotEmpty) ? token : null;
@@ -372,6 +398,12 @@ class OverhaulApiService {
     if (res.success) {
       // 手动口令链路已废弃，绑定成功即清除历史口令凭据存档
       await clearTechSession();
+      // 绑定用的是当前飞扬账号的令牌：从这个会话起技术员位重新有效
+      _techSessionDetached = false;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_kTechDetached);
+      } catch (_) {}
       await refreshAuth(silent: true);
     }
     return res;
@@ -474,11 +506,7 @@ class OverhaulApiService {
     );
   }
 
-  // ===== 工单（查询/机主侧，无需会话） =====
-
-  Future<ApiResponse<dynamic>> customerLookup(String phone) {
-    return post<dynamic>('orders.customer_lookup', {'phone': phone});
-  }
+  // ===== 工单 =====
 
   /// 下一可用工单号；position: 1（奇数号工位）/ 4（偶数号工位）。
   /// 服务端要求 staff 会话（任一角色）；活动锁定/未设置时返回 423/422，

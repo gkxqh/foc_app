@@ -206,12 +206,27 @@ class OverhaulProvider extends ChangeNotifier {
     return res;
   }
 
-  Future<void> technicianLogout() async {
-    await _api.technicianLogout();
+  /// 主 App 登出或切换账号时由 AuthProvider 调用：技术员位随飞扬账号结束。
+  /// 清空缓存的维修单并停掉轮询，避免下一个登录的人看到或操作上一个人的工单；
+  /// 值班/管理员会话与账号无关，保持不动
+  Future<void> onMainAccountChanged() async {
     _techOrders = const [];
     _techPool = const [];
     stopTechPolling();
-    await refreshAuth();
+    await _api.detachTechnicianSession();
+    _auth = _api.authState ?? OverhaulAuthState();
+    notifyListeners();
+  }
+
+  Future<void> technicianLogout() async {
+    await _api.technicianLogout();
+    // 后端没有独立的技术员登出端点：必须同时 detach，否则下一次 refreshAuth
+    // 又会从仍然有效的会话 cookie 里把技术员认回来
+    await _api.detachTechnicianSession();
+    _techOrders = const [];
+    _techPool = const [];
+    stopTechPolling();
+    _auth = _api.authState ?? OverhaulAuthState();
     notifyListeners();
   }
 

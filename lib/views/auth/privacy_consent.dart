@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/theme/app_theme.dart';
-import '../common/app_snackbar.dart';
+import '../../fy/fy.dart';
 
 const String kPrivacyText = '''
 1. 本应用会收集您的手机号、邮箱地址和昵称。
@@ -23,21 +22,39 @@ Future<bool> ensurePrivacyAgreed(BuildContext context) async {
   if (prefs.getBool('privacy_agreed') == true) return true;
   if (!context.mounted) return false;
 
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('隐私保护声明'),
-      content: SingleChildScrollView(
-        child: Text(kPrivacyText, style: AppText.caption.copyWith(height: 1.6)),
+  final ok = await showFySheet<bool>(
+    context,
+    en: 'PRIVACY',
+    title: '隐私保护声明',
+    children: [
+      Text(
+        kPrivacyText,
+        style: FyType.text(13, color: FyColors.of(context).ink2, height: 1.7),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('不同意')),
-        ElevatedButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('同意并继续'),
+      const SizedBox(height: 20),
+      Builder(
+        builder: (sheetContext) => Row(
+          children: [
+            Expanded(
+              child: FyButton(
+                '不同意',
+                kind: FyButtonKind.ghost,
+                expand: true,
+                onPressed: () => Navigator.of(sheetContext).pop(false),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FyButton(
+                '同意并继续',
+                expand: true,
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
+      ),
+    ],
   );
 
   if (ok == true) {
@@ -45,6 +62,6 @@ Future<bool> ensurePrivacyAgreed(BuildContext context) async {
     return true;
   }
   if (!context.mounted) return false;
-  showAppSnackBar(context, '需同意隐私声明后才能登录使用报修功能', type: SnackBarType.error);
+  showFyToast(context, '需同意隐私声明后才能登录使用报修功能', tone: FyTone.danger);
   return false;
 }

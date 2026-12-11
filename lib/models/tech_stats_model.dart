@@ -15,32 +15,3 @@ class TopTechModel {
     );
   }
 }
-
-class TechSummaryModel {
-  final String firstTime;
-  final String lastTime;
-  final String totalOrders;
-  final String shortestTime;
-  final String longestTime;
-  final String totalTime;
-
-  TechSummaryModel({
-    this.firstTime = '',
-    this.lastTime = '',
-    this.totalOrders = '0',
-    this.shortestTime = '',
-    this.longestTime = '',
-    this.totalTime = '',
-  });
-
-  factory TechSummaryModel.fromJson(Map<String, dynamic> json) {
-    return TechSummaryModel(
-      firstTime: json['first_time']?.toString() ?? '',
-      lastTime: json['last_time']?.toString() ?? '',
-      totalOrders: json['total_orders']?.toString() ?? '0',
-      shortestTime: json['shortest_time']?.toString() ?? '',
-      longestTime: json['longest_time']?.toString() ?? '',
-      totalTime: json['total_time']?.toString() ?? '',
-    );
-  }
-}

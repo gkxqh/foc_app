@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foc_app/core/theme/app_theme.dart';
+import 'package:foc_app/core/constants/ticket_status.dart';
 import 'package:foc_app/models/app_update_model.dart';
 import 'package:foc_app/models/event_model.dart';
 import 'package:foc_app/models/ticket_model.dart';
@@ -65,7 +65,7 @@ void main() {
       );
 
       expect(activeTicket.isFinished, false);
-      expect(AppTheme.getStatusText(activeTicket.repairStatus), '维修中');
+      expect(ticketStatusLabel(activeTicket.repairStatus), '维修中');
 
       final doneTicket = TicketModel(
         id: 'T1002',
@@ -80,7 +80,7 @@ void main() {
       );
 
       expect(doneTicket.isFinished, true);
-      expect(AppTheme.getStatusText(doneTicket.repairStatus), '已完成');
+      expect(ticketStatusLabel(doneTicket.repairStatus), '已完成');
     });
 
     test('fromJson 解析服务端下发的 transcode，copyWith 保留未变更字段', () {

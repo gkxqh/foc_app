@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../fy/fy.dart';
 import '../../models/saved_account.dart';
 import '../../providers/auth_provider.dart';
-import '../common/app_snackbar.dart';
 import 'privacy_consent.dart';
 import 'qr_login_page.dart';
 import 'register_page.dart';
@@ -71,7 +70,7 @@ class _LoginPageState extends State<LoginPage> {
     if (err == null) {
       Navigator.pop(context);
     } else {
-      showAppSnackBar(context, err, type: SnackBarType.error);
+      showFyToast(context, err, tone: FyTone.danger);
       await _loadSavedAccounts();
     }
   }
@@ -103,10 +102,10 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
     setState(() => _fyLoading = false);
     if (err == null) {
-      showAppSnackBar(context, '登录成功！', type: SnackBarType.success);
+      showFyToast(context, '登录成功！', tone: FyTone.ok);
       Navigator.pop(context);
     } else if (err != '已取消登录') {
-      showAppSnackBar(context, err, type: SnackBarType.error);
+      showFyToast(context, err, tone: FyTone.danger);
     }
   }
 
@@ -119,14 +118,14 @@ class _LoginPageState extends State<LoginPage> {
       MaterialPageRoute(builder: (_) => const QrLoginPage()),
     );
     if (!mounted || ok != true) return;
-    showAppSnackBar(context, '登录成功！', type: SnackBarType.success);
+    showFyToast(context, '登录成功！', tone: FyTone.ok);
     Navigator.pop(context);
   }
 
   Future<void> _sendCode() async {
     final phone = _phoneController.text.trim();
     if (!RegExp(r'^\d{11}$').hasMatch(phone)) {
-      showAppSnackBar(context, '请输入正确的11位手机号码', type: SnackBarType.error);
+      showFyToast(context, '请输入正确的11位手机号码', tone: FyTone.danger);
       return;
     }
 
@@ -136,12 +135,12 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
 
     if (res.success) {
-      showAppSnackBar(context, '验证码已发送，请注意查收', type: SnackBarType.success);
+      showFyToast(context, '验证码已发送，请注意查收', tone: FyTone.ok);
     } else {
-      showAppSnackBar(
+      showFyToast(
         context,
         res.message ?? '验证码发送失败',
-        type: SnackBarType.error,
+        tone: FyTone.danger,
       );
     }
   }
@@ -152,11 +151,11 @@ class _LoginPageState extends State<LoginPage> {
     final code = _codeController.text.trim();
 
     if (phone.isEmpty) {
-      showAppSnackBar(context, '请填写手机号码', type: SnackBarType.error);
+      showFyToast(context, '请填写手机号码', tone: FyTone.danger);
       return;
     }
     if (code.isEmpty) {
-      showAppSnackBar(context, '请输入短信验证码', type: SnackBarType.error);
+      showFyToast(context, '请输入短信验证码', tone: FyTone.danger);
       return;
     }
 
@@ -168,10 +167,10 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
 
     if (ok) {
-      showAppSnackBar(context, '登录成功！', type: SnackBarType.success);
+      showFyToast(context, '登录成功！', tone: FyTone.ok);
       Navigator.pop(context);
     } else {
-      showAppSnackBar(context, '验证码错误或登录失败', type: SnackBarType.error);
+      showFyToast(context, '验证码错误或登录失败', tone: FyTone.danger);
     }
   }
 
@@ -354,8 +353,6 @@ class _LoginPageState extends State<LoginPage> {
   /// 短信验证码表单（其他方式 NO.01 展开；过渡期兜底通道）。
   /// 输入框的直角、细线、聚焦强调色由主题统一提供。
   Widget _smsForm(BuildContext context, AuthProvider auth) {
-    // await 之后不得再触碰 context，提前捕获提示器
-    final messenger = ScaffoldMessenger.of(context);
     final dim = FyColors.of(context).dim;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -387,14 +384,15 @@ class _LoginPageState extends State<LoginPage> {
                     tooltip: '粘贴验证码',
                     onPressed: () async {
                       final data = await Clipboard.getData('text/plain');
+                      if (!context.mounted) return;
                       final code = data?.text?.trim() ?? '';
                       if (RegExp(r'^\d{4,6}$').hasMatch(code)) {
                         _codeController.text = code;
                       } else {
-                        showAppSnackBarOn(
-                          messenger,
+                        showFyToast(
+                          context,
                           '剪贴板中没有可用的验证码',
-                          type: SnackBarType.warning,
+                          tone: FyTone.warn,
                         );
                       }
                     },

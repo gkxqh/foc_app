@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
@@ -106,8 +106,14 @@ class OidcService {
     return res;
   }
 
+  /// 仅测试使用：替换续期实现，避免测试访问真实 IdP。
+  @visibleForTesting
+  static Future<FyAuthTokenPair> Function(String refreshToken)? refreshOverride;
+
   /// 静默续期。注意 refresh 轮换：返回的 refresh_token 是新的，旧的立即作废。
   static Future<FyAuthTokenPair> refresh(String refreshToken) async {
+    final override = refreshOverride;
+    if (override != null) return override(refreshToken);
     return _tokenRequest({
       'grant_type': 'refresh_token',
       'client_id': ApiConstants.fyAuthClientId,
@@ -154,13 +160,21 @@ class OidcService {
           ? (e.response!.data['error']?.toString() ?? '')
           : '';
       if (code == 400 && err == 'invalid_grant') {
-        throw OidcException('登录状态已过期，请重新登录');
+        // IdP 明确拒绝：refresh 已轮换/过期/被吊销，这个会话救不回来
+        throw const OidcException('登录状态已过期，请重新登录', kind: OidcErrorKind.rejected);
       }
-      throw OidcException('统一认证服务响应异常（HTTP $code，$err）');
+      // 其余情况（超时、断网、IdP 5xx、限流、端点异常）不等于登录失效，
+      // 调用方据此保留会话而不是把用户登出；只有 token 端点明确回 401 才视为被拒。
+      // 拿不准时一律按「暂时不可用」处理：宁可多一次失败，也不清掉仍有效的 30 天凭证
+      final kind = code == 401 ? OidcErrorKind.rejected : OidcErrorKind.unavailable;
+      throw OidcException('统一认证服务响应异常（HTTP $code，$err）', kind: kind);
     }
     final data = res.data;
     if (res.statusCode != 200 || data is! Map || data['access_token'] == null) {
-      throw OidcException('统一认证服务响应异常（HTTP ${res.statusCode}）');
+      throw OidcException(
+        '统一认证服务响应异常（HTTP ${res.statusCode}）',
+        kind: OidcErrorKind.unavailable,
+      );
     }
     return FyAuthTokenPair(
       accessToken: data['access_token'].toString(),
@@ -184,9 +198,14 @@ class OidcService {
     return List.generate(length, (_) => chars[rnd.nextInt(chars.length)]).join();
   }
 
+  /// 仅测试使用：直接检查取消登录的识别结果。
+  @visibleForTesting
+  static String debugFriendlyAuthError(dynamic e) => _friendlyAuthError(e);
+
   static String _friendlyAuthError(dynamic e) {
-    // flutter_web_auth_2：用户关闭浏览器页/取消授权
-    final code = e.code?.toString() ?? '';
+    // flutter_web_auth_2：用户关闭浏览器页/取消授权。
+    // 各平台插件返回的错误码大小写不一（Android 为 CANCELED），统一按小写比较
+    final code = e.code?.toString().toLowerCase() ?? '';
     if (code == 'user_cancelled' || code.contains('cancel')) {
       return '已取消登录';
     }
@@ -228,10 +247,25 @@ class FyAuthTokenPair {
   });
 }
 
+/// 续期失败的性质：决定调用方是清登录态还是保留会话。
+enum OidcErrorKind {
+  /// 业务流程失败（用户取消、回调校验不过、换取令牌被拒等）
+  failed,
+
+  /// IdP 明确拒绝续期：refresh 已轮换、过期或被吊销，会话无法恢复
+  rejected,
+
+  /// 暂时不可用：超时、断网、IdP 5xx。登录态仍然有效，不应登出
+  unavailable,
+}
+
 /// 统一认证流程的业务异常（message 已是可直接展示的中文文案）
 class OidcException implements Exception {
   final String message;
-  const OidcException(this.message);
+  final OidcErrorKind kind;
+
+  const OidcException(this.message, {this.kind = OidcErrorKind.failed});
+
   @override
   String toString() => message;
 }

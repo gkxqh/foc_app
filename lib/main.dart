@@ -43,6 +43,8 @@ void main() async {
 
   // 大修模块：启动恢复凭据并静默重登（工作台大修面板显隐依赖探测结果）
   final overhaulProvider = OverhaulProvider();
+  // 主账号登出或切换时，大修的技术员会话必须跟着失效
+  authProvider.onMainAccountChanged = overhaulProvider.onMainAccountChanged;
   unawaited(overhaulProvider.restoreSession());
 
   runApp(FeiyangApp(

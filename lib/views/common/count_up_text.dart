@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 
 /// 数字滚动文本：传入的 [text] 为纯整数时从 0 滚动到目标值，
 /// 否则（含小数/非数字内容）直接静态展示。
@@ -87,7 +87,7 @@ class _CountUpTextState extends State<CountUpText>
       builder: (context, _) {
         return Text(
           _format((target * _animation.value).round()),
-          style: widget.style ?? AppText.displayNumber,
+          style: widget.style ?? FyType.stat(FyColors.of(context).ink),
         );
       },
     );

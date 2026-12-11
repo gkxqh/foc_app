@@ -1,3 +1,4 @@
+import 'package:cross_file/cross_file.dart';
 import 'package:dio/dio.dart';
 
 /// 飞扬账号中心（account.feiyang.ac.cn）原生接口客户端。
@@ -7,6 +8,9 @@ import 'package:dio/dio.dart';
 /// 返回 401，调用方据此引导用户重新登录升级。
 ///
 /// 端点全部 POST：JSON 请求体，响应 `{success, ...}`；401 时 success=false。
+///
+/// 飞扬账号的 access 仅 15 分钟有效，所以这里不持有令牌快照：每次请求现取
+/// 当前令牌，遇到 401 先让主会话续期再重试一次。
 class AccountCenterService {
   AccountCenterService._();
   static final AccountCenterService instance = AccountCenterService._();
@@ -22,35 +26,29 @@ class AccountCenterService {
     ),
   );
 
-  String? token;
+  /// 取当前登录令牌（由页面在进入时绑定到 AuthProvider）
+  String? Function()? _tokenSupplier;
 
-  void updateToken(String? token) => this.token = token;
+  /// 请求遇 401 时的续期回调；返回 false 表示无法续期（legacy 令牌或网络异常）
+  Future<bool> Function()? _refresher;
+
+  /// 页面进入时调用：token 取当前登录令牌，refresh 让 JWT 会话续期
+  void bind({
+    required String? Function() token,
+    required Future<bool> Function() refresh,
+  }) {
+    _tokenSupplier = token;
+    _refresher = refresh;
+  }
+
+  String? get _token => _tokenSupplier?.call();
 
   Options _opts() => Options(
     headers: {
-      if (token != null && token!.isNotEmpty)
-        'Authorization': 'Bearer $token',
+      if (_token != null && _token!.isNotEmpty)
+        'Authorization': 'Bearer $_token',
     },
   );
-
-  Future<Map<String, dynamic>> _call(
-    String route, [
-    Map<String, dynamic>? body,
-  ]) async {
-    try {
-      final res = await _dio.post<dynamic>(
-        _entry,
-        queryParameters: {'route': route},
-        data: body ?? <String, dynamic>{},
-        options: _opts(),
-      );
-      final data = res.data;
-      if (data is Map<String, dynamic>) return data;
-      return {'success': false, 'message': '响应格式异常'};
-    } on DioException catch (e) {
-      return {'success': false, 'message': '网络错误：${e.type.name}'};
-    }
-  }
 
   // ─────────────── 账号信息聚合 ───────────────
 
@@ -65,23 +63,33 @@ class AccountCenterService {
     Map<String, dynamic> fields,
   ) => _call('account/profile', fields);
 
-  /// 头像上传（multipart，字段名 file）
-  Future<Map<String, dynamic>> uploadAvatar(String filePath) async {
+  /// 头像上传（multipart，字段名 file）。按字节读取后上传：
+  /// MultipartFile.fromFile 依赖 dart:io，在 Web 上不可用。
+  Future<Map<String, dynamic>> uploadAvatar(XFile file) async {
     try {
-      final form = FormData.fromMap(<String, dynamic>{
-        'file': await MultipartFile.fromFile(filePath),
+      final bytes = await file.readAsBytes();
+      final name = file.name.trim().isNotEmpty ? file.name.trim() : 'avatar.jpg';
+      FormData buildForm() => FormData.fromMap(<String, dynamic>{
+        'file': MultipartFile.fromBytes(
+          bytes,
+          filename: name,
+          contentType:
+              MultipartFile.lookupMediaType(name) ??
+              DioMediaType('image', 'jpeg'),
+        ),
       });
-      final res = await _dio.post<dynamic>(
-        _entry,
-        queryParameters: {'route': 'account/avatar'},
-        data: form,
-        options: _opts(),
-      );
-      final data = res.data;
-      if (data is Map<String, dynamic>) return data;
-      return {'success': false, 'message': '响应格式异常'};
+      // 表单只能消费一次：401 续期后重试必须重建
+      var res = await _sendMultipart('account/avatar', buildForm());
+      if (_isUnauthorized(res)) {
+        if (await _refreshThenRetry()) {
+          res = await _sendMultipart('account/avatar', buildForm());
+        }
+      }
+      return res;
     } on DioException catch (e) {
       return {'success': false, 'message': '网络错误：${e.type.name}'};
+    } catch (e) {
+      return {'success': false, 'message': '上传失败：$e'};
     }
   }
 
@@ -116,4 +124,65 @@ class AccountCenterService {
   /// 下线全部设备（含网页当前会话）
   Future<Map<String, dynamic>> sessionsRevokeAll() =>
       _call('account/sessions_revoke');
+
+  // ─────────────── 内部 ───────────────
+
+  /// 服务端对未携带有效身份的请求返回 {success:false, status:'unauthorized'}
+  static bool _isUnauthorized(Map<String, dynamic> res) =>
+      res['status'] == 'unauthorized';
+
+  /// 让主会话续期；true 表示拿到了新令牌，可以重试
+  Future<bool> _refreshThenRetry() async {
+    try {
+      return await (_refresher?.call() ?? Future<bool>.value(false));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>> _call(
+    String route, [
+    Map<String, dynamic>? body,
+  ]) async {
+    var res = await _send(route, body);
+    if (_isUnauthorized(res) && await _refreshThenRetry()) {
+      res = await _send(route, body);
+    }
+    return res;
+  }
+
+  Future<Map<String, dynamic>> _send(
+    String route,
+    Map<String, dynamic>? body,
+  ) async {
+    try {
+      final res = await _dio.post<dynamic>(
+        _entry,
+        queryParameters: {'route': route},
+        data: body ?? <String, dynamic>{},
+        options: _opts(),
+      );
+      return _unwrap(res.data);
+    } on DioException catch (e) {
+      return {'success': false, 'message': '网络错误：${e.type.name}'};
+    }
+  }
+
+  Future<Map<String, dynamic>> _sendMultipart(
+    String route,
+    FormData form,
+  ) async {
+    final res = await _dio.post<dynamic>(
+      _entry,
+      queryParameters: {'route': route},
+      data: form,
+      options: _opts().copyWith(contentType: 'multipart/form-data'),
+    );
+    return _unwrap(res.data);
+  }
+
+  Map<String, dynamic> _unwrap(dynamic data) {
+    if (data is Map<String, dynamic>) return data;
+    return {'success': false, 'message': '响应格式异常'};
+  }
 }

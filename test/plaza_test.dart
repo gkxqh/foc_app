@@ -361,7 +361,7 @@ void main() {
           service: service,
         ),
       );
-      // 首帧 + postFrame 的 fetchPlaza 完成后的重建（StaggeredIn 动画用定帧 pump）
+      // 首帧 + postFrame 的 fetchPlaza 完成后的重建（定帧 pump）
       await tester.pump();
       await tester.pump();
 

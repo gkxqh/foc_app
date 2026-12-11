@@ -61,9 +61,6 @@ class ApiConstants {
   static const String getConfig = '/v1/conf/get';
   static const String setConfig = '/v1/conf/set';
   static const String getTopTech = '/v1/status/getLaomo';
-  // 服务端文件为 v1/status/getTechSum.php（不在 user/ 下）
-  static const String getTechSum = '/v1/status/getTechSum';
-  static const String feedbackAdd = '/v1/feedback/add';
 
   // Events（服务端文件位于 v1/event/ 下）
   static const String getEvent = '/v1/status/getEvent';

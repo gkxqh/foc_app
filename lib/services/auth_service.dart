@@ -138,12 +138,11 @@ class AuthService {
   }
 
   // 手机变更验证（服务端 phonechange_verify 只收 vcode，用户身份由 token 识别）
-  Future<bool> verifyNewPhone(String code) async {
-    final res = await _client.post(
+  Future<ApiResponse<Map<String, dynamic>>> verifyNewPhone(String code) async {
+    return await _client.post<Map<String, dynamic>>(
       ApiConstants.phoneVerify,
       data: {'vcode': code},
     );
-    return res.success;
   }
 
   // 更换邮箱

@@ -48,18 +48,66 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 使用中登录态被 401 清除时触发（如 token 过期/账号在别处注销），
+  /// 使用中登录态确定失效（legacy 401，或 JWT 续期被 IdP 拒绝）时触发，
   /// 用于展示"登录已过期"全局提示。登录页切换账号等未登录场景不触发。
   Function()? onSessionExpiredHint;
 
+  /// 主账号会话结束或更换（登出、切换到别的账号、换了账号重新登录）时触发。
+  /// 与飞扬账号绑定的子会话（如大修的技术员会话）必须随之失效，
+  /// 否则下一个登录的人会沿用它进入上一个人的工作台
+  Future<void> Function()? onMainAccountChanged;
+
   AuthProvider() {
     _client.onUnauthorized = () {
-      final wasLoggedIn = _isLoggedIn;
-      logout();
-      if (wasLoggedIn) {
-        onSessionExpiredHint?.call();
-      }
+      // 并发的多个 401 会各触发一次：先把登录态置为 false，保证只登出、只提示一次
+      if (!_isLoggedIn) return;
+      _isLoggedIn = false;
+      unawaited(logout());
+      onSessionExpiredHint?.call();
     };
+    _client.onSessionRotated = _onSessionRotated;
+  }
+
+  /// JWT 每次续期都会轮换 refresh，本机保存的账号里存的还是旧值。不跟着更新的话，
+  /// 下次切换该账号用的就是已作废的 refresh——按 IdP 的防重放策略，整族令牌都会被吊销
+  void _onSessionRotated(String accessToken, String refreshToken) {
+    unawaited(_syncSavedAccountTokens(accessToken, refreshToken));
+  }
+
+  Future<void> _syncSavedAccountTokens(
+    String accessToken,
+    String refreshToken,
+  ) async {
+    final phone = _user?.phone;
+    if (phone == null || phone.isEmpty) return;
+    final list = await loadSavedAccounts();
+    var changed = false;
+    final updated = list.map((a) {
+      if (a.phone != phone || a.tokenKind != 'jwt') return a;
+      changed = true;
+      return SavedAccount(
+        phone: a.phone,
+        token: accessToken,
+        refreshToken: refreshToken,
+        tokenKind: 'jwt',
+        nickname: a.nickname,
+        avatarUrl: a.avatarUrl,
+        role: a.role,
+        savedAt: a.savedAt,
+      );
+    }).toList();
+    if (changed) await _persistSavedAccounts(updated);
+  }
+
+  /// 账号中心等直接读令牌的调用方使用：让 JWT 会话先续期，拿到未过期的 access。
+  /// 返回 false 表示暂时无法续期（登录态保留）或本就是 legacy 令牌
+  Future<bool> refreshAccessToken() async {
+    final outcome = await _client.refreshSessionDetailed();
+    if (outcome == RefreshOutcome.rejected) {
+      // 续期被 IdP 拒绝：与业务请求撞上 401 时同样处理——登出并提示
+      _client.onUnauthorized?.call();
+    }
+    return outcome == RefreshOutcome.rotated;
   }
 
   Future<void> _saveUserToCache(UserModel user) async {
@@ -151,30 +199,57 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// 切换到已保存的账号：静默验证其 token，有效则直接恢复登录态。
-  /// fyauth（jwt）账号的 access 仅 15 分钟有效——先凭保存的轮换 refresh 续期再验证；
-  /// 续期失败（refresh 过期/被吊销）才移除该保存账号。
+  /// fyauth（jwt）账号的 access 仅 15 分钟有效——先凭保存的轮换 refresh 续期再验证。
   /// 返回 null 表示成功；否则返回错误文案。
-  /// 仅在服务端明确 401（token 过期/注销）时才移除该保存账号；
-  /// 网络瞬时异常时保留账号，避免一次超时就误删仍有效的登录凭据。
+  /// - 登录确定失效（续期被 IdP 拒绝 / 资料接口回 401）：移除该保存账号；
+  /// - 网络瞬时异常：保留该账号，并把切换前的登录态原样恢复，不清任何令牌。
   Future<String?> switchToSavedAccount(SavedAccount account) async {
+    // 已是该账号：当前会话就是活的，不必（也不能）拿保存的旧 refresh 去续期
+    if (_isLoggedIn && account.phone.isNotEmpty && account.phone == _user?.phone) {
+      await refreshUserInfo();
+      return null;
+    }
+
+    // 记住切换前的会话：任何失败都要能原样恢复，不能把当前登录态一起弄丢
+    final previousAccess = _client.accessToken;
+    final previousRefresh = _client.refreshToken;
+    final previousKind = _client.tokenKind;
+
+    Future<void> restorePrevious() async {
+      if (previousAccess == null || previousAccess.isEmpty) {
+        await _client.clearToken();
+      } else if (previousKind == 'jwt' && previousRefresh != null) {
+        await _client.setAuthSession(
+          accessToken: previousAccess,
+          refreshToken: previousRefresh,
+        );
+      } else {
+        await _client.setToken(previousAccess);
+      }
+    }
+
     final isJwtAccount = account.tokenKind == 'jwt' && account.refreshToken.isNotEmpty;
     if (isJwtAccount) {
       await _client.setAuthSession(
         accessToken: account.token,
         refreshToken: account.refreshToken,
       );
-      final refreshed = await _client.refreshSession();
-      if (!refreshed) {
-        await _client.clearToken();
-        await removeSavedAccount(account.phone);
-        return '该账号登录已过期，请重新登录';
+      final outcome = await _client.refreshSessionDetailed();
+      if (outcome != RefreshOutcome.rotated) {
+        await restorePrevious();
+        // rejected 时令牌已在续期流程里清空；当前登录态必须恢复回来
+        if (outcome == RefreshOutcome.rejected) {
+          await removeSavedAccount(account.phone);
+          return '该账号登录已过期，请重新登录';
+        }
+        return '网络异常，请检查网络后重试';
       }
     } else {
       await _client.setToken(account.token);
     }
     final (userInfo, isAuthError) = await _authService.getUserInfoDetailed();
     if (userInfo == null) {
-      await _client.clearToken();
+      await restorePrevious();
       if (isAuthError) {
         // token 已过期/账号已注销：移除该保存账号
         await removeSavedAccount(account.phone);
@@ -202,6 +277,8 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     // 切换账号后旧工单不再属于当前用户，丢弃快照中的工单数据
     unawaited(WidgetSnapshotService.refreshUser(resetTickets: true));
+    // 上一个账号的子会话（大修技术员位）必须失效
+    unawaited(onMainAccountChanged?.call());
     return null;
   }
 
@@ -322,9 +399,20 @@ class AuthProvider extends ChangeNotifier {
   // 登录/注册成功后的公共收尾：拉取资料、落缓存、按需保存账号、刷新小组件。
   // phone 为 null（扫码登录）时以拉取到的资料手机号为准
   Future<void> _finishLogin(String? phone) async {
+    final previousPhone = _isLoggedIn ? _user?.phone : null;
     final userInfo = await _authService.getUserInfo();
+    // 拉资料时令牌被服务端拒绝（已清除并触发登出）：不能进入"有资料、无令牌"的假登录态
+    if (_client.accessToken == null || _client.accessToken!.isEmpty) {
+      _isLoggedIn = false;
+      _user = null;
+      return;
+    }
     _user = userInfo ?? UserModel(phone: phone ?? '');
     _isLoggedIn = true;
+    // 换了账号：上一个账号的子会话（大修技术员位）必须失效
+    if (previousPhone != null && previousPhone != _user!.phone) {
+      unawaited(onMainAccountChanged?.call());
+    }
     // 无论能否拉到完整资料都落缓存，保证冷启动后登录态与资料一致
     await _saveUserToCache(_user!);
     // 「记住此设备」开启时保存账号到本机列表，退出后可在登录页一键切换
@@ -379,6 +467,44 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       unawaited(WidgetSnapshotService.refreshUser());
     }
+  }
+
+  /// 换绑手机号成功后调用：资料与缓存改到新号，本机保存的账号也改键。
+  /// 保存的账号以手机号为键，续期同步（_syncSavedAccountTokens）也按它匹配——不改键的话
+  /// 这条记录此后拿不到新的 refresh，下次切换过去会用到已轮换的旧值
+  Future<void> onPhoneChanged(String oldPhone, String newPhone) async {
+    final userInfo = await _authService.getUserInfo();
+    final phone = (userInfo?.phone.isNotEmpty ?? false) ? userInfo!.phone : newPhone;
+    if (userInfo != null) {
+      _user = userInfo;
+      await _saveUserToCache(userInfo);
+      notifyListeners();
+      unawaited(WidgetSnapshotService.refreshUser());
+    }
+    final list = await loadSavedAccounts();
+    SavedAccount? moved;
+    final rest = <SavedAccount>[];
+    for (final a in list) {
+      if (a.phone == oldPhone && moved == null) {
+        moved = a;
+      } else if (a.phone != newPhone) {
+        rest.add(a); // 新号名下的旧记录让位
+      }
+    }
+    if (moved == null) return;
+    rest.add(
+      SavedAccount(
+        phone: phone,
+        token: _client.accessToken ?? moved.token,
+        refreshToken: _client.refreshToken ?? moved.refreshToken,
+        tokenKind: _client.tokenKind,
+        nickname: userInfo?.nickname ?? moved.nickname,
+        avatarUrl: userInfo?.avatarUrl ?? moved.avatarUrl,
+        role: userInfo?.role ?? moved.role,
+        savedAt: moved.savedAt,
+      ),
+    );
+    await _persistSavedAccounts(rest);
   }
 
   // 更新资料
@@ -443,6 +569,8 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     // 小组件回落到未登录引导态
     unawaited(WidgetSnapshotService.clear());
+    // 大修的技术员会话绑定的是飞扬账号，必须随主账号一起结束
+    unawaited(onMainAccountChanged?.call());
   }
 
   @override

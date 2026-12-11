@@ -2,7 +2,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// 全屏图片预览：支持双指缩放与拖动，点击背景关闭
+import '../../fy/fy.dart';
+
+/// 全屏图片预览：支持双指缩放与拖动，点击图片以外的背景关闭
 void showImagePreview(BuildContext context, String imageUrl) {
   Navigator.push(
     context,
@@ -30,28 +32,24 @@ class _ImagePreviewPage extends StatelessWidget {
         backgroundColor: Colors.transparent,
         body: Stack(
           children: [
+            // 图片区域自己接管手势，这里的点击只落在图片以外的背景上
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).pop(),
+              ),
+            ),
             Center(
               child: InteractiveViewer(
                 maxScale: 5,
                 child: CachedNetworkImage(
                   imageUrl: imageUrl,
                   fit: BoxFit.contain,
-                  // 加载期间给出转圈反馈，避免全黑无响应感
-                  placeholder: (_, _) => const Padding(
-                    padding: EdgeInsets.all(48.0),
-                    child: CircularProgressIndicator(color: Colors.white70),
-                  ),
-                  errorWidget: (_, _, _) => const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.broken_image_outlined,
-                        color: Colors.white70,
-                        size: 48,
-                      ),
-                      SizedBox(height: 8),
-                      Text('图片加载失败', style: TextStyle(color: Colors.white70)),
-                    ],
+                  // 加载期间给出反馈，避免全黑无响应感
+                  placeholder: (_, _) => const _Hint(loading: true),
+                  errorWidget: (_, _, _) => const _Hint(
+                    icon: Icons.broken_image_outlined,
+                    text: '图片加载失败',
                   ),
                 ),
               ),
@@ -60,18 +58,56 @@ class _ImagePreviewPage extends StatelessWidget {
               child: Align(
                 alignment: Alignment.topRight,
                 child: IconButton(
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: Colors.white,
-                    size: 28,
+                  tooltip: '关闭',
+                  icon: const Icon(Icons.close, color: Colors.white, size: 26),
+                  style: IconButton.styleFrom(
+                    splashFactory: NoSplash.splashFactory,
+                    highlightColor: Colors.transparent,
+                    hoverColor: Colors.transparent,
                   ),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 黑底上的加载 / 失败提示：加载中是一块斜线纹，失败是图标加一行等宽字
+class _Hint extends StatelessWidget {
+  const _Hint({this.icon, this.text = '', this.loading = false});
+
+  final IconData? icon;
+  final String text;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = FyMono(text, size: 12, spacing: 3, color: Colors.white70);
+    if (loading) {
+      return Padding(
+        padding: const EdgeInsets.all(48),
+        child: SizedBox(
+          width: 180,
+          height: 56,
+          child: FyHatch(
+            color: Colors.white,
+            alpha: 0.3,
+            child: Center(child: label),
+          ),
+        ),
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: Colors.white70, size: 48),
+        const SizedBox(height: 10),
+        label,
+      ],
     );
   }
 }

@@ -61,3 +61,6 @@ key.properties
 *.pem
 landing/
 android/build/
+
+# Kotlin/Native 构建缓存（Gradle 8 副产物）
+android/.kotlin/

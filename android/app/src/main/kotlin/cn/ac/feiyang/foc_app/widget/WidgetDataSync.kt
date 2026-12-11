@@ -19,6 +19,7 @@ import java.net.URL
 object WidgetDataSync {
     private const val FLUTTER_PREFS = "FlutterSharedPreferences"
     private const val KEY_TOKEN = "flutter.access_token"
+    private const val KEY_TOKEN_KIND = "flutter.token_kind"
     private const val KEY_USER = "flutter.cached_user_info"
 
     const val WIDGET_PREFS = "HomeWidgetPreferences"
@@ -31,11 +32,39 @@ object WidgetDataSync {
 
     private val FINISHED_STATUSES = setOf("done", "closed", "canceled", "cancelled")
 
+    /**
+     * 飞扬账号（token_kind = jwt）的 access 只有 15 分钟有效，而周期轮询是 30 分钟一次，
+     * 原生侧又没有 refresh 能力。这类令牌过期时不能当成"登录失效"：
+     * 不发请求、保留组件上一次的内容，等用户打开 App 后由 Dart 侧刷新快照。
+     * 解析不出过期时间则按未过期处理（交给服务端判断）。
+     */
+    private fun isExpiredJwt(token: String, kind: String?): Boolean {
+        if (kind != "jwt") return false
+        val exp =
+            runCatching {
+                val parts = token.split('.')
+                if (parts.size != 3) return@runCatching -1L
+                val payload =
+                    String(
+                        android.util.Base64.decode(
+                            parts[1],
+                            android.util.Base64.URL_SAFE or
+                                android.util.Base64.NO_WRAP or
+                                android.util.Base64.NO_PADDING,
+                        ),
+                        Charsets.UTF_8,
+                    )
+                JSONObject(payload).optLong("exp", -1L)
+            }.getOrDefault(-1L)
+        return exp > 0 && exp <= System.currentTimeMillis() / 1000
+    }
+
     /** 拉取工单并刷新组件。返回是否得到有效数据；任何异常都不外抛。 */
     fun sync(context: Context): Boolean = try {
         val flutterPrefs =
             context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
         val token = flutterPrefs.getString(KEY_TOKEN, null)
+        val kind = flutterPrefs.getString(KEY_TOKEN_KIND, "legacy")
         val userRaw = flutterPrefs.getString(KEY_USER, null)
         if (token.isNullOrBlank() || userRaw.isNullOrBlank()) {
             writePayload(context, loggedOutPayload())
@@ -44,11 +73,13 @@ object WidgetDataSync {
             val user = JSONObject(userRaw)
             val uid = user.optString("uid").ifEmpty { user.optString("id") }
             val role = user.optString("role", "user")
-            if (uid.isEmpty()) {
-                writePayload(context, loggedOutPayload())
-                false
-            } else {
-                fetchTicketsAndWrite(context, token, user, role, uid)
+            when {
+                uid.isEmpty() -> {
+                    writePayload(context, loggedOutPayload())
+                    false
+                }
+                isExpiredJwt(token, kind) -> false
+                else -> fetchTicketsAndWrite(context, token, user, role, uid, kind == "jwt")
             }
         }
     } catch (_: Exception) {
@@ -61,6 +92,7 @@ object WidgetDataSync {
         user: JSONObject,
         role: String,
         uid: String,
+        isJwt: Boolean,
     ): Boolean {
         // 与 Dart 侧 TicketService.getTickets 相同：角色决定查询参数
         val query = if (role == "technician") "tid=$uid" else "uid=$uid"
@@ -73,11 +105,15 @@ object WidgetDataSync {
             }
         try {
             when (conn.responseCode) {
-                // token 失效：不动 token（登出由 App 侧统一处理），组件展示引导态
-                401 -> {
-                    writeExpired(context, user, role, uid)
-                    return true
-                }
+                401 ->
+                    if (isJwt) {
+                        // 统一登录令牌过期只是暂时的（App 内会静默续期）：保留上次内容
+                        false
+                    } else {
+                        // 旧版 30 天 token 失效：不动 token（登出由 App 侧统一处理），组件展示引导态
+                        writeExpired(context, user, role, uid)
+                        true
+                    }
                 200 -> Unit
                 else -> return false
             }

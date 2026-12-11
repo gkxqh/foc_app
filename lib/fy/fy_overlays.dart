@@ -404,3 +404,121 @@ class _FyConfirm extends StatelessWidget {
     );
   }
 }
+
+/// 打开通用对话框：转场与 [showFyConfirm] 相同（从上往下通电 280ms）。
+/// [builder] 一般返回 [FyDialog]；内容随状态变化时在 builder 里接状态管理。
+Future<T?> showFyDialog<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) {
+  final still = MediaQuery.disableAnimationsOf(context);
+  return Navigator.of(context, rootNavigator: true).push<T>(
+    PageRouteBuilder(
+      opaque: false,
+      barrierDismissible: barrierDismissible,
+      barrierLabel: '关闭',
+      barrierColor: FyColors.of(context).scrim,
+      transitionDuration: still ? Duration.zero : Fy.dialogIn,
+      reverseTransitionDuration: still ? Duration.zero : Fy.dialogOut,
+      pageBuilder: (context, _, _) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(Fy.pagePad),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Builder(builder: builder),
+          ),
+        ),
+      ),
+      transitionsBuilder: (context, animation, _, child) {
+        final t = animation.status == AnimationStatus.reverse
+            ? Fy.mech.flipped.transform(animation.value)
+            : Fy.mech.transform(animation.value);
+        return ClipRect(
+          clipper: FyFractionClipper(t, axis: Axis.vertical),
+          child: child,
+        );
+      },
+    ),
+  );
+}
+
+/// 通用对话框：与确认框同一套外观（面板底、左侧强调边、眉标 + 标题），
+/// 正文与按钮由调用方给。正文最多占六成屏高，更长的内容滚动，
+/// 标题与按钮留在原位。
+class FyDialog extends StatelessWidget {
+  const FyDialog({
+    super.key,
+    required this.title,
+    this.en,
+    required this.body,
+    required this.actions,
+  });
+
+  final String title;
+  final String? en;
+  final Widget body;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FyColors.of(context);
+    // 两个按钮时对半分（与确认框一致）；其余靠右排，放不下就换行
+    final Widget bar;
+    if (actions.length == 2) {
+      bar = Row(
+        children: [
+          Expanded(child: actions[0]),
+          const SizedBox(width: 10),
+          Expanded(child: actions[1]),
+        ],
+      );
+    } else {
+      bar = Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 10,
+        runSpacing: 10,
+        children: actions,
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 440),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        decoration: BoxDecoration(
+          color: c.panel,
+          border: Border(
+            top: BorderSide(color: c.rule),
+            right: BorderSide(color: c.rule),
+            bottom: BorderSide(color: c.rule),
+            left: BorderSide(color: c.accent, width: 3),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (en != null) FyEyebrow(en!, slash: true),
+            Text(
+              title,
+              style: FyType.disp(18, weight: 700, color: c.ink, height: 1.3),
+            ),
+            const SizedBox(height: 12),
+            // Flexible：屏不够高时正文让位去滚动，标题与按钮不被顶出屏幕
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+                ),
+                child: SingleChildScrollView(child: body),
+              ),
+            ),
+            const SizedBox(height: 18),
+            bar,
+          ],
+        ),
+      ),
+    );
+  }
+}

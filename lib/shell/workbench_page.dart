@@ -192,7 +192,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
             subtitle: overhaul?.currentActivityName,
             fallbackSubtitle: '线下集中维修活动',
             action: FyButton(
-              '机主查询',
+              '进入',
               kind: FyButtonKind.ghost,
               onPressed: () => _open(const OverhaulHomePage()),
             ),

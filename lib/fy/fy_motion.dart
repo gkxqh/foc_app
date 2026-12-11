@@ -74,10 +74,15 @@ class _FyRevealState extends State<FyReveal>
   @override
   Widget build(BuildContext context) {
     final curve = _curve;
-    if (curve == null || curve.isCompleted) return widget.child;
+    // 减少动效时没有动画：从第一次构建起就原样透传
+    if (curve == null) return widget.child;
+    // 树形从头到尾保持不变，AnimatedBuilder 播完后原样透传 child。
+    // 不能播完就换成 widget.child：两种结构不一样，父级下一次重建时
+    // 子树会被整个重建，带状态的子组件（输入框、正在播的动画）全部重置。
     return AnimatedBuilder(
       animation: curve,
       builder: (context, child) {
+        if (curve.isCompleted) return child!;
         final t = curve.value;
         final rest = 1 - t;
         return ClipRect(

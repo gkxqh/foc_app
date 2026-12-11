@@ -34,7 +34,6 @@ import 'package:foc_app/views/tickets/repair_terms_page.dart';
 import 'package:foc_app/views/tickets/tickets_page.dart';
 import 'package:foc_app/views/tickets/ticket_detail_page.dart';
 import 'package:foc_app/views/tickets/announcement_page.dart';
-import 'package:foc_app/views/tickets/annual_summary_page.dart';
 import 'package:foc_app/views/tickets/give_order_page.dart';
 import 'package:foc_app/views/tickets/submit_ticket_page.dart';
 import 'package:foc_app/views/tickets/claim_plaza_page.dart';
@@ -241,7 +240,6 @@ void main() {
     'plaza': (_) => const ClaimPlazaPage(),
     'submit': (_) => const SubmitTicketPage(),
     'give_order': (_) => const GiveOrderPage(transcodeToShare: '3412483920'),
-    'annual': (_) => const AnnualSummaryPage(),
     'announcement': (_) =>
         const AnnouncementPage(body: '**【最新公告】**\n\n12 月 20 日江安校区集中维修，欢迎带机前来。'),
     'settings': (_) => const SettingsPage(),
