@@ -9,7 +9,8 @@ import 'fy_primitives.dart';
 import 'fy_tokens.dart';
 import 'fy_type.dart';
 
-/// 输入框外壳：输入框底 + 四周细线，[focused] 时细线转强调色。
+/// 输入框外壳：未聚焦是四周 1px 细线；聚焦时线框消失，只留底部 2px 强调线
+/// （endfield 规则：聚焦是「替换」线框而不是叠加，避免双层框）。
 /// 输入框、选择器、搜索框共用。
 class FyFieldBox extends StatelessWidget {
   const FyFieldBox({
@@ -42,7 +43,14 @@ class FyFieldBox extends StatelessWidget {
           padding: padding,
           decoration: BoxDecoration(
             color: c.inputBg,
-            border: Border.all(color: focused ? c.accent : c.rule),
+            border: focused
+                ? Border(
+                    top: BorderSide(color: Colors.transparent),
+                    left: BorderSide(color: Colors.transparent),
+                    right: BorderSide(color: Colors.transparent),
+                    bottom: BorderSide(color: c.accent, width: 2),
+                  )
+                : Border.all(color: c.rule),
           ),
           child: child,
         ),

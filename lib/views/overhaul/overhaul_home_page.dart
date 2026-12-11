@@ -10,7 +10,6 @@ import 'admin/admin_login_page.dart';
 import 'admin/admin_page.dart';
 import 'duty/duty_login_page.dart';
 import 'duty/workbench_page.dart';
-import 'owner_query_page.dart';
 import '../auth/login_page.dart';
 import 'tech/tech_workbench_page.dart';
 
@@ -35,11 +34,7 @@ Future<void> enterOverhaulTechWorkbench(BuildContext context) async {
       await overhaul.resetDefaultRole();
       if (!context.mounted) return;
     }
-    showFyToast(
-      context,
-      res.message ?? '自动绑定失败，请稍后重试',
-      tone: FyTone.danger,
-    );
+    showFyToast(context, res.message ?? '自动绑定失败，请稍后重试', tone: FyTone.danger);
   }
 
   if (auth.user != null) {
@@ -92,6 +87,8 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
         onRefresh: () => overhaul.syncAuthAndActivity(),
         children: [
           _ActivityBanner(overhaul: overhaul),
+          // 活动横幅和身份选择之间留足呼吸空间
+          const SizedBox(height: 32),
           FySection(
             en: 'IDENTITY',
             cn: '选择你的身份',
@@ -113,37 +110,17 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
                 badgeText: staff != null ? '已登录' : null,
                 onTap: _enterDuty,
               ),
-            ],
-          ),
-          FySection(
-            en: 'MORE SERVICES',
-            cn: '更多服务',
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _MinorEntry(
-                      icon: Icons.person_search_outlined,
-                      title: '机主查询',
-                      onTap: () => _navigate(context, const OwnerQueryPage()),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _MinorEntry(
-                      icon: Icons.admin_panel_settings_outlined,
-                      title: '管理后台',
-                      badgeText: staff?.role == 'admin' ? '已登录' : null,
-                      onTap: () => _navigate(
-                        context,
-                        staff?.role == 'admin'
-                            ? const AdminPage()
-                            : const AdminLoginPage(),
-                      ),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 12),
+              _RoleEntry(
+                icon: Icons.admin_panel_settings_outlined,
+                title: '管理后台',
+                badgeText: staff?.role == 'admin' ? '已登录' : null,
+                onTap: () => _navigate(
+                  context,
+                  staff?.role == 'admin'
+                      ? const AdminPage()
+                      : const AdminLoginPage(),
+                ),
               ),
             ],
           ),
@@ -164,18 +141,10 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
       case OverhaulAutoEnter.duty:
         _navigate(context, const DutyWorkbenchPage());
       case OverhaulAutoEnter.dutyExpired:
-        showFyToast(
-          context,
-          '值班登录已失效，请重新选择身份或登录值班码',
-          tone: FyTone.warn,
-        );
+        showFyToast(context, '值班登录已失效，请重新选择身份或登录值班码', tone: FyTone.warn);
       case OverhaulAutoEnter.needTechBind:
         if (context.read<AuthProvider>().user == null) {
-          showFyToast(
-            context,
-            '请先登录云上飞扬账号，技术员身份将自动绑定',
-            tone: FyTone.accent,
-          );
+          showFyToast(context, '请先登录云上飞扬账号，技术员身份将自动绑定', tone: FyTone.accent);
           return;
         }
         final res = await overhaul.technicianAutoLogin();
@@ -358,7 +327,8 @@ class _RoleEntryState extends State<_RoleEntry> {
                                 ),
                               ),
                             ),
-                            if (badge != null) FyTag(badge, tone: FyTone.accent),
+                            if (badge != null)
+                              FyTag(badge, tone: FyTone.accent),
                           ],
                         ),
                         if (widget.busy) ...[
@@ -372,87 +342,6 @@ class _RoleEntryState extends State<_RoleEntry> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 次级入口小面板（机主查询/管理后台）。
-class _MinorEntry extends StatefulWidget {
-  const _MinorEntry({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-    this.badgeText,
-  });
-
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-  final String? badgeText;
-
-  @override
-  State<_MinorEntry> createState() => _MinorEntryState();
-}
-
-class _MinorEntryState extends State<_MinorEntry> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = FyColors.of(context);
-    final badge = widget.badgeText;
-    return Semantics(
-      button: true,
-      child: ClipPath(
-        clipper: const ShapeBorderClipper(shape: FyCutBorder.click()),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: ColoredBox(color: _pressed ? c.panel2 : c.panel),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    shape: FyCutBorder.click(
-                      side: BorderSide(color: c.rule, width: 2),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: widget.onTap,
-                onHighlightChanged: (v) => setState(() => _pressed = v),
-                splashFactory: NoSplash.splashFactory,
-                highlightColor: Colors.transparent,
-                hoverColor: Colors.transparent,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 16,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(widget.icon, size: 20, color: c.ink2),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          widget.title,
-                          style: FyType.text(14, weight: 600, color: c.ink),
-                        ),
-                      ),
-                      if (badge != null) FyTag(badge, tone: FyTone.accent),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );

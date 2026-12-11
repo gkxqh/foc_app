@@ -1,8 +1,7 @@
 import 'dart:convert';
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart'
-    show kDebugMode, kIsWeb, kProfileMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb, kProfileMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
@@ -11,13 +10,11 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/api_constants.dart';
 import '../../core/layout/window_class.dart';
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/dev_options_provider.dart';
 import '../../providers/overhaul_provider.dart';
 import '../../services/widget_snapshot_service.dart';
-import '../common/app_snackbar.dart';
-import '../common/page_insets.dart';
 
 /// 开发者选项：实验功能开关 + 只读诊断信息。
 /// 全部内容发布版可带：不含任何鉴权绕过，诊断信息不展示 token / 手机号 / 接单凭据。
@@ -72,7 +69,8 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
           : '未知时间';
       final count = map['countTotal'] ?? (map['tickets'] as List?)?.length ?? 0;
       setState(
-        () => _widgetSummary = 'schema v${map['v'] ?? '?'} · $written · 工单 $count 条',
+        () => _widgetSummary =
+            'schema v${map['v'] ?? '?'} · $written · 工单 $count 条',
       );
     } catch (_) {
       if (mounted) setState(() => _widgetSummary = '读取失败');
@@ -93,7 +91,6 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
     return '底部导航 + 单栏';
   }
 
-
   /// 诊断行：label → value（有序；复制时按同一顺序逐行输出）
   List<(String, String)> _diagnostics(BuildContext context) {
     final auth = context.read<AuthProvider>();
@@ -103,10 +100,7 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final info = _packageInfo;
     return [
-      (
-        '版本',
-        info == null ? '读取中…' : '${info.version} (${info.buildNumber})',
-      ),
+      ('版本', info == null ? '读取中…' : '${info.version} (${info.buildNumber})'),
       ('构建模式', _buildMode),
       ('平台', _platformText),
       (
@@ -130,149 +124,131 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
     final lines = _diagnostics(context).map((e) => '${e.$1}: ${e.$2}');
     Clipboard.setData(ClipboardData(text: lines.join('\n')));
     HapticFeedback.selectionClick();
-    showAppSnackBar(context, '诊断信息已复制', type: SnackBarType.success);
+    showFyToast(context, '诊断信息已复制', tone: FyTone.ok);
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = FyColors.of(context);
     final dev = context.watch<DevOptionsProvider>();
-    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('开发者选项')),
-      body: ListView(
-        padding: pageListPadding(context),
+    return FyPage(
+      en: 'DEV OPTIONS',
+      title: '开发者选项',
+      body: FyBody(
+        maxWidth: 860,
         children: [
-          _groupTitle('实验功能'),
-          Card(
-            child: SwitchListTile(
-              value: dev.directFinishEnabled,
-              onChanged: (v) =>
-                  context.read<DevOptionsProvider>().setDirectFinishEnabled(v),
-              title: const Text('显示「无需确认直接结束工单」'),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _groupTitle('布局调试'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('布局模式', style: AppText.titleSm),
-                  const SizedBox(height: AppSpacing.md),
-                  SegmentedButton<LayoutMode>(
-                    segments: const [
-                      ButtonSegment(value: LayoutMode.auto, label: Text('自动')),
-                      ButtonSegment(
-                        value: LayoutMode.compact,
-                        label: Text('手机'),
+          _card('EXPERIMENT', '实验功能', [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '显示「无需确认直接结束工单」',
+                        style: FyType.text(14, weight: 600, color: c.ink),
                       ),
-                      ButtonSegment(
-                        value: LayoutMode.medium,
-                        label: Text('侧栏'),
-                      ),
-                      ButtonSegment(
-                        value: LayoutMode.expanded,
-                        label: Text('双栏'),
+                      const SizedBox(height: 2),
+                      Text(
+                        '技术员工单详情在维修中/等待用户确认状态下出现直接结束入口',
+                        style: FyType.text(12, color: c.dim, height: 1.4),
                       ),
                     ],
-                    selected: {dev.layoutMode},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (set) => context
-                        .read<DevOptionsProvider>()
-                        .setLayoutMode(set.first),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 12),
+                FySwitch(
+                  value: dev.directFinishEnabled,
+                  onChanged: (v) => context
+                      .read<DevOptionsProvider>()
+                      .setDirectFinishEnabled(v),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _groupTitle('大修调试'),
-          Card(
-            child: ListTile(
-              title: const Text('重置大修身份选择'),
+          ]),
+          const SizedBox(height: 18),
+          _card('LAYOUT', '布局调试', [
+            Text('布局模式', style: FyType.text(14, weight: 600, color: c.ink)),
+            const SizedBox(height: 10),
+            FySegmented(
+              options: const ['自动', '手机', '侧栏', '双栏'],
+              current: switch (dev.layoutMode) {
+                LayoutMode.auto => 0,
+                LayoutMode.compact => 1,
+                LayoutMode.medium => 2,
+                LayoutMode.expanded => 3,
+              },
+              onChanged: (i) =>
+                  context.read<DevOptionsProvider>().setLayoutMode(switch (i) {
+                    1 => LayoutMode.compact,
+                    2 => LayoutMode.medium,
+                    3 => LayoutMode.expanded,
+                    _ => LayoutMode.auto,
+                  }),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '当前实际布局：${_layoutText(context)}',
+              style: FyType.text(12, color: c.dim),
+            ),
+          ]),
+          const SizedBox(height: 18),
+          _card('OVERHAUL', '大修调试', [
+            FyActionRow(
+              '重置大修身份选择',
+              meta: '下次进入大修时重新询问身份',
               onTap: () async {
                 await context.read<OverhaulProvider>().resetDefaultRole();
                 if (!context.mounted) return;
-                showAppSnackBar(context, '大修身份选择已重置',
-                    type: SnackBarType.success);
+                showFyToast(context, '大修身份选择已重置', tone: FyTone.ok);
               },
             ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _groupTitle('诊断信息'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final row in _diagnostics(context))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 88,
-                            child: Text(
-                              row.$1,
-                              style: AppText.caption.copyWith(
-                                color: onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(row.$2, style: AppText.body),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    '不含 token、手机号与接单凭据，可直接粘贴到意见反馈中',
-                    style: AppText.captionSm.copyWith(color: onSurfaceVariant),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () => _copyDiagnostics(context),
-                      icon: const Icon(Icons.copy_rounded, size: 18),
-                      label: const Text('复制诊断信息'),
-                    ),
-                  ),
-                ],
-              ),
+          ]),
+          const SizedBox(height: 18),
+          _card('DIAGNOSTICS', '诊断信息', [
+            for (final row in _diagnostics(context)) FyKV(row.$1, row.$2),
+            const SizedBox(height: 12),
+            Text(
+              '不含 token、手机号与接单凭据，可直接粘贴到意见反馈中',
+              style: FyType.text(12, color: c.dim, height: 1.4),
             ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Text(
-              '以上设置仅保存在本设备',
-              style: AppText.captionSm.copyWith(color: onSurfaceVariant),
+            const SizedBox(height: 14),
+            FyButton(
+              '复制诊断信息',
+              kind: FyButtonKind.ghost,
+              expand: true,
+              icon: Icons.copy_outlined,
+              onPressed: () => _copyDiagnostics(context),
             ),
-          ),
+          ]),
+          const SizedBox(height: 14),
+          FyMono('以上设置仅保存在本设备', size: 11),
         ],
       ),
     );
   }
 
-  Widget _groupTitle(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpacing.xs,
-        bottom: AppSpacing.sm,
-      ),
-      child: Text(
-        title,
-        style: AppText.caption.copyWith(
-          fontWeight: FontWeight.bold,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+  /// 分区卡片：黄色短杠 + 英文眉标 + 中文名。
+  Widget _card(String en, String cn, List<Widget> children) {
+    final c = FyColors.of(context);
+    return FyPanel(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(width: 14, height: 3, color: c.mark),
+              const SizedBox(width: 8),
+              FyEyebrow(en),
+              const SizedBox(width: 10),
+              Text(cn, style: FyType.disp(15, weight: 700, color: c.ink)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...children,
+        ],
       ),
     );
   }

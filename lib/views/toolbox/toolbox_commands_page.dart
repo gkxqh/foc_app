@@ -64,13 +64,16 @@ class _CommandCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          // 标题行用 Row + Expanded（Expanded 不能放进 Wrap，会抛渲染异常）
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               FyTag(cmd.riskLevel.label, tone: risky ? FyTone.warn : FyTone.ok),
-              if (cmd.requireAdmin) const FyTag('管理员', tone: FyTone.accent),
+              if (cmd.requireAdmin) ...[
+                const SizedBox(width: 6),
+                const FyTag('管理员', tone: FyTone.accent),
+              ],
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   cmd.title,

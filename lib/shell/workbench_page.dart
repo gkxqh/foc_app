@@ -190,7 +190,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
             en: 'OVERHAUL',
             cn: '大修',
             subtitle: overhaul?.currentActivityName,
-            fallbackSubtitle: '线下集中维修活动 · 支持机主查询订单',
+            fallbackSubtitle: '线下集中维修活动',
             action: FyButton(
               '机主查询',
               kind: FyButtonKind.ghost,
@@ -245,17 +245,17 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
           builder: (context, box) {
             // 窄屏平分一行；宽屏按内容宽靠左排开，免得按钮被拉成通栏
             final expand = box.maxWidth < 640;
-            final plaza = FyButton(
-              '接单广场',
-              kind: FyButtonKind.ghost,
-              expand: expand,
-              onPressed: () => _open(const ClaimPlazaPage()),
-            );
             final scan = FyButton(
               '扫码接单',
               icon: Icons.qr_code_scanner,
               expand: expand,
               onPressed: () => _open(const ScanGivePage()),
+            );
+            final plaza = FyButton(
+              '接单广场',
+              kind: FyButtonKind.ghost,
+              expand: expand,
+              onPressed: () => _open(const ClaimPlazaPage()),
             );
             final repair = FyButton(
               '我要报修',
@@ -269,9 +269,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
               children: auth.isTechnician
                   ? [
-                      if (expand) Expanded(child: plaza) else plaza,
-                      const SizedBox(width: 10),
                       if (expand) Expanded(child: scan) else scan,
+                      const SizedBox(width: 10),
+                      if (expand) Expanded(child: plaza) else plaza,
                     ]
                   : [if (expand) Expanded(child: repair) else repair],
             );
@@ -371,7 +371,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               en: 'OVERHAUL',
               cn: '大修',
               subtitle: overhaul?.currentActivityName,
-              fallbackSubtitle: '线下集中维修活动 · 支持机主查询订单',
+              fallbackSubtitle: '线下集中维修活动',
               meta: overhaul?.isTechnicianLoggedIn == true
                   ? '${techOrders.length} 张维修单'
                   : null,

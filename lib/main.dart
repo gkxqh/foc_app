@@ -118,20 +118,24 @@ class _FeiyangAppState extends State<FeiyangApp> {
             themeMode: theme.themeMode,
             builder: (context, child) {
               // 底色与方格底纹铺在最底层：所有页面的 Scaffold 背景透明，
-              // 露出这一层（包括还没迁到设计系统的旧页面）
-              return ColoredBox(
-                color: FyColors.of(context).paper,
-                child: FyGround(
-                  child: MediaQuery(
-                    // 全局文字缩放（我的 → 外观）；
-                    // 布局覆盖（开发者选项）挂在 Navigator 之上，所有路由的断点函数统一受控
-                    data: MediaQuery.of(context).copyWith(
-                      textScaler: TextScaler.linear(theme.textScale),
-                    ),
-                    child: Consumer<DevOptionsProvider>(
-                      builder: (_, dev, inner) =>
-                          LayoutOverride(mode: dev.layoutMode, child: inner!),
-                      child: child!,
+              // 露出这一层（包括还没迁到设计系统的旧页面）。
+              // RepaintBoundary：主题切换的圆圈扩散动画在这里截取旧界面。
+              return RepaintBoundary(
+                key: appRepaintBoundaryKey,
+                child: ColoredBox(
+                  color: FyColors.of(context).paper,
+                  child: FyGround(
+                    child: MediaQuery(
+                      // 全局文字缩放（我的 → 外观）；
+                      // 布局覆盖（开发者选项）挂在 Navigator 之上，所有路由的断点函数统一受控
+                      data: MediaQuery.of(context).copyWith(
+                        textScaler: TextScaler.linear(theme.textScale),
+                      ),
+                      child: Consumer<DevOptionsProvider>(
+                        builder: (_, dev, inner) =>
+                            LayoutOverride(mode: dev.layoutMode, child: inner!),
+                        child: child!,
+                      ),
                     ),
                   ),
                 ),

@@ -89,6 +89,10 @@ flutter test        # 单元测试 + Widget 测试
 
 # 设计预览：把新界面在深浅主题、各种尺寸下渲染成图片（build/design_preview/）
 flutter test test/design_preview_test.dart --dart-define=FY_PREVIEW=true --update-goldens
+
+# 本地 Web 预览：构建后由静态服务提供（no-store，刷新即最新）
+flutter build web --release --base-href=/ --pwa-strategy=none   # Git Bash 需先 export MSYS2_ARG_CONV_EXCL='*'
+python tool/preview_server.py   # http://127.0.0.1:8123
 ```
 
 应用图标源图处理脚本（需先在 `assets/icon/` 放置源图）：

@@ -90,71 +90,100 @@ class _ActivityPageState extends State<ActivityPage> {
         onRefresh: _fetchEvents,
         color: FyColors.of(context).accent,
         backgroundColor: FyColors.of(context).panel,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            32 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            // 大修活动入口常驻列表首位
-            const _OverhaulEntry(),
-            const SizedBox(height: 12),
-            if (needsLogin) ...[
-              FyEmpty(
-                '登录后查看社团活动',
-                action: FyButton(
-                  '去登录',
-                  onPressed: () => pushFyPage(context, const LoginPage()),
-                ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1080),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                32 + MediaQuery.paddingOf(context).bottom,
               ),
-            ] else if (_isLoading) ...[
-              const FySkeleton(height: 180),
-              const SizedBox(height: 12),
-              const FySkeleton(height: 180),
-              const SizedBox(height: 12),
-              const FySkeleton(height: 180),
-            ] else if (_loadError != null)
-              FyEmpty(
-                _loadError!,
-                action: FyButton(
-                  '重新加载',
-                  kind: FyButtonKind.ghost,
-                  icon: Icons.refresh,
-                  onPressed: _fetchEvents,
-                ),
-              )
-            else if (_events.isEmpty)
-              FyEmpty(
-                '近期暂无正在进行的招新或技术活动',
-                action: FyButton(
-                  '重新加载',
-                  kind: FyButtonKind.ghost,
-                  icon: Icons.refresh,
-                  onPressed: _fetchEvents,
-                ),
-              )
-            else
-              for (var i = 0; i < _events.length; i++) ...[
-                FyCome(
-                  index: i,
-                  child: _EventCard(
-                    event: _events[i],
-                    registering:
-                        _registeringEventId == _events[i].id.toString(),
-                    onLucky: () => _checkLuckyNumber(_events[i]),
-                    onSignUp: () => _signUp(_events[i]),
-                  ),
-                ),
+              children: [
+                // 大修活动入口常驻列表首位
+                const _OverhaulEntry(),
                 const SizedBox(height: 12),
+                if (needsLogin) ...[
+                  FyEmpty(
+                    '登录后查看社团活动',
+                    action: FyButton(
+                      '去登录',
+                      onPressed: () => pushFyPage(context, const LoginPage()),
+                    ),
+                  ),
+                ] else if (_isLoading) ...[
+                  const FySkeleton(height: 180),
+                  const SizedBox(height: 12),
+                  const FySkeleton(height: 180),
+                  const SizedBox(height: 12),
+                  const FySkeleton(height: 180),
+                ] else if (_loadError != null)
+                  FyEmpty(
+                    _loadError!,
+                    action: FyButton(
+                      '重新加载',
+                      kind: FyButtonKind.ghost,
+                      icon: Icons.refresh,
+                      onPressed: _fetchEvents,
+                    ),
+                  )
+                else if (_events.isEmpty)
+                  FyEmpty(
+                    '近期暂无正在进行的招新或技术活动',
+                    action: FyButton(
+                      '重新加载',
+                      kind: FyButtonKind.ghost,
+                      icon: Icons.refresh,
+                      onPressed: _fetchEvents,
+                    ),
+                  )
+                else
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      // 宽屏两列卡片，窄屏单列
+                      final columns = box.maxWidth >= 720 ? 2 : 1;
+                      if (columns == 1) {
+                        return Column(
+                          children: [
+                            for (var i = 0; i < _events.length; i++) ...[
+                              FyCome(index: i, child: _eventCard(i)),
+                              const SizedBox(height: 12),
+                            ],
+                          ],
+                        );
+                      }
+                      final cardWidth =
+                          (box.maxWidth - 12 * (columns - 1)) / columns;
+                      return Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: [
+                          for (var i = 0; i < _events.length; i++)
+                            SizedBox(
+                              width: cardWidth,
+                              child: FyCome(index: i, child: _eventCard(i)),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
               ],
-          ],
+            ),
+          ),
         ),
       ),
     );
   }
+
+  Widget _eventCard(int i) => _EventCard(
+    event: _events[i],
+    registering: _registeringEventId == _events[i].id.toString(),
+    onLucky: () => _checkLuckyNumber(_events[i]),
+    onSignUp: () => _signUp(_events[i]),
+  );
 
   /// 报名：未登录先弹窗引导；登录后打开报名面板收集信息并提交。
   Future<void> _signUp(EventModel event) async {
@@ -261,7 +290,7 @@ class _OverhaulEntry extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '线下集中维修活动 · 机主查询订单进度',
+                  '线下集中维修活动',
                   style: FyType.text(
                     12,
                     color: FyColors.of(context).dim,

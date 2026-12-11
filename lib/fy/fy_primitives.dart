@@ -904,7 +904,10 @@ class FyEmpty extends StatelessWidget {
     final c = FyColors.of(context);
     return Container(
       decoration: BoxDecoration(border: Border.all(color: c.rule)),
+      // 用细线色画底纹：只是质感，不与内容抢对比度
       child: FyHatch(
+        color: c.rule,
+        alpha: 0.55,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
           child: Column(

@@ -105,7 +105,10 @@ class ConfigProvider extends ChangeNotifier {
     _isLoadingRank = true;
     notifyListeners();
     try {
-      final list = await _configService.getTopTech(campus: _selectedCampusTab);
+      final list = await _configService.getTopTech(
+        campus: _selectedCampusTab,
+        monthly: _selectedCampusTab == '月榜',
+      );
       if (requestId != _rankRequestId) return; // 已有更新的请求，丢弃过期结果
       _topTechList = list;
     } catch (_) {

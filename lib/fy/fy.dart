@@ -20,5 +20,6 @@ export 'fy_overlays.dart';
 export 'fy_page.dart';
 export 'fy_primitives.dart';
 export 'fy_theme.dart';
+export 'fy_theme_reveal.dart';
 export 'fy_tokens.dart';
 export 'fy_type.dart';

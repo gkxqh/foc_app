@@ -152,15 +152,16 @@ class FyTheme {
           borderRadius: BorderRadius.zero,
           borderSide: BorderSide(color: c.rule),
         ),
-        focusedBorder: OutlineInputBorder(
+        // 聚焦 = 线框消失，只留底部 2px 强调线（endfield 规则，不叠加线框）
+        focusedBorder: UnderlineInputBorder(
           borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: c.accent),
+          borderSide: BorderSide(color: c.accent, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.zero,
           borderSide: BorderSide(color: c.danger),
         ),
-        focusedErrorBorder: OutlineInputBorder(
+        focusedErrorBorder: UnderlineInputBorder(
           borderRadius: BorderRadius.zero,
           borderSide: BorderSide(color: c.danger, width: 2),
         ),

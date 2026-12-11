@@ -138,7 +138,7 @@ class _AboutPageState extends State<AboutPage> {
                             child: Padding(
                               padding: const EdgeInsets.all(AppSpacing.lg),
                               child: Text(
-                                '“云上飞扬”是四川大学飞扬俱乐部研发部打造的校园个人设备一体化服务平台。其前身为“小川电脑管家”。',
+                                '“云上飞扬”是四川大学飞扬俱乐部研发部打造的校园统一服务平台：在线报修、线下大修、社团活动与工具资源，一个账号全部打通。其前身为“小川电脑管家”。',
                                 style: AppText.body.copyWith(height: 1.6),
                               ),
                             ),

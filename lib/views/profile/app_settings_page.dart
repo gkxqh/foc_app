@@ -6,18 +6,16 @@ import 'package:flutter_dynamic_icon_plus/flutter_dynamic_icon_plus.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/config_provider.dart';
-import '../../providers/theme_provider.dart';
-import '../common/app_snackbar.dart';
-import '../common/page_insets.dart';
-import '../../views/overhaul/overhaul_login_manager_page.dart';
-import 'about_page.dart';
 import 'developer_options_page.dart';
 
-/// 软件设置：界面外观（主题模式、文字大小、应用图标）与关于信息。
-/// 偏好持久化在本地，仅影响本设备。
+/// 软件设置：首页显示偏好（技术员）、桌面图标与开发者选项。
+///
+/// 偏好持久化在本地，仅影响本设备。主题与文字大小在「我的」页直接调；
+/// 关于页、大修登录状态与「记住登录状态」已移除（后者退出登录始终保留
+/// 已保存账号）。宽屏（≥720）时分区卡排成两列，窄屏单列。
 class AppSettingsPage extends StatefulWidget {
   const AppSettingsPage({super.key});
 
@@ -27,7 +25,6 @@ class AppSettingsPage extends StatefulWidget {
 
 class _AppSettingsPageState extends State<AppSettingsPage> {
   String _version = '';
-  bool _rememberLogin = true;
   bool _iconSwitching = false;
   String _currentIcon = 'character'; // character: 飞扬娘（默认主图标）/ red: 飞扬娘头像
 
@@ -84,7 +81,6 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
   void initState() {
     super.initState();
     _loadVersion();
-    _loadRememberEnabled();
     _loadCurrentIcon();
   }
 
@@ -96,15 +92,6 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
       if (mounted) setState(() => _version = info.version);
     } catch (_) {
       // 读取失败保持空串，界面展示兜底文案
-    }
-  }
-
-  Future<void> _loadRememberEnabled() async {
-    try {
-      final v = await context.read<AuthProvider>().isRememberEnabled();
-      if (mounted) setState(() => _rememberLogin = v);
-    } catch (_) {
-      // 读取失败保持默认开启
     }
   }
 
@@ -146,11 +133,7 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
   Future<void> _switchIcon(String target) async {
     if (_iconSwitching || target == _currentIcon) return;
     if (!_canSwitchIcon) {
-      showAppSnackBar(
-        context,
-        '当前平台（桌面端）暂不支持应用内切换图标',
-        type: SnackBarType.error,
-      );
+      showFyToast(context, '当前平台（桌面端）暂不支持应用内切换图标', tone: FyTone.danger);
       return;
     }
     setState(() => _iconSwitching = true);
@@ -182,15 +165,11 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
       }
       if (mounted) {
         setState(() => _currentIcon = target);
-        showAppSnackBar(
-          context,
-          '图标已更换，桌面可能需要几秒刷新',
-          type: SnackBarType.success,
-        );
+        showFyToast(context, '图标已更换，桌面可能需要几秒刷新', tone: FyTone.ok);
       }
     } catch (_) {
       if (mounted) {
-        showAppSnackBar(context, '图标更换失败，请重试', type: SnackBarType.error);
+        showFyToast(context, '图标更换失败，请重试', tone: FyTone.danger);
       }
     } finally {
       if (mounted) setState(() => _iconSwitching = false);
@@ -199,337 +178,159 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.watch<ThemeProvider>();
+    final c = FyColors.of(context);
     final auth = context.watch<AuthProvider>();
     final config = context.watch<ConfigProvider>();
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('软件设置')),
-      body: ListView(
-        padding: pageListPadding(context),
+    return FyPage(
+      en: 'APP SETTINGS',
+      title: '软件设置',
+      body: FyBody(
+        maxWidth: 860,
         children: [
-          _groupTitle('界面与外观'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('深色模式', style: AppText.titleSm),
-                  const SizedBox(height: AppSpacing.md),
-                  SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        icon: Icon(Icons.brightness_auto_rounded, size: 18),
-                        label: Text('跟随系统'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        icon: Icon(Icons.light_mode_rounded, size: 18),
-                        label: Text('浅色'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        icon: Icon(Icons.dark_mode_rounded, size: 18),
-                        label: Text('深色'),
-                      ),
-                    ],
-                    selected: {theme.themeMode},
-                    onSelectionChanged: (set) =>
-                        context.read<ThemeProvider>().setThemeMode(set.first),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  const Text('文字大小', style: AppText.titleSm),
-                  const SizedBox(height: AppSpacing.md),
-                  SegmentedButton<int>(
-                    segments: [
-                      for (
-                        var i = 0;
-                        i < ThemeProvider.textScaleLabels.length;
-                        i++
-                      )
-                        ButtonSegment(
-                          value: i,
-                          label: Text(
-                            ThemeProvider.textScaleLabels[i],
-                            style: TextStyle(
-                              fontSize: 12 + i * 1.5,
-                            ),
-                          ),
-                        ),
-                    ],
-                    selected: {theme.textScaleIndex},
-                    onSelectionChanged: (set) => context
-                        .read<ThemeProvider>()
-                        .setTextScale(ThemeProvider.textScales[set.first]),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  // 实时预览
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(AppRadius.banner),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('预览：笔记本 · 设备清灰', style: AppText.title),
-                        const SizedBox(height: AppSpacing.xs),
-                        const Text('戴尔 G15', style: AppText.body),
-                        const SizedBox(height: 2),
-                        Text(
-                          '小风扇嗡嗡嗡叫不停',
-                          style: AppText.captionSm.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (auth.isTechnician) ...[
-                    const SizedBox(height: AppSpacing.lg),
-                    const Divider(height: 1),
-                    const SizedBox(height: AppSpacing.sm),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: config.showAnnouncement,
-                      onChanged: (v) => config.setShowAnnouncement(v),
-                      title: const Text('首页显示公告'),
-                      subtitle: Text(
-                        config.showAnnouncement
-                            ? '首页顶部展示最新公告与服务须知'
-                            : '首页顶部不展示公告栏',
-                        style: AppText.captionSm.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: config.showTechRank,
-                      onChanged: (v) => config.setShowTechRank(v),
-                      title: const Text('首页显示技术员排行榜'),
-                      subtitle: Text(
-                        config.showTechRank ? '展示技术员排行榜' : '仅展示进行中工单',
-                        style: AppText.captionSm.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+          ..._layoutCards(context, [
+            if (auth.isTechnician)
+              _card(context, 'HOME DISPLAY', '首页显示', [
+                _switchRow(
+                  context,
+                  '首页显示公告',
+                  config.showAnnouncement
+                      ? '首页顶部展示最新公告与服务须知'
+                      : '首页顶部不展示公告栏',
+                  config.showAnnouncement,
+                  (v) => config.setShowAnnouncement(v),
+                ),
+                const SizedBox(height: 4),
+                _switchRow(
+                  context,
+                  '首页显示技术员排行榜',
+                  config.showTechRank ? '展示技术员排行榜' : '仅展示进行中工单',
+                  config.showTechRank,
+                  (v) => config.setShowTechRank(v),
+                ),
+              ]),
+            _card(context, 'APP ICON', '桌面图标', _iconChildren(context)),
+            _card(context, 'SYSTEM', '通用', [
+              FyActionRow(
+                '开发者选项',
+                meta: '诊断信息与实验功能',
+                first: true,
+                onTap: () =>
+                    pushFyPage(context, const DeveloperOptionsPage()),
               ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.app_shortcut_rounded,
-                            color: AppTheme.primaryBlue,
-                            size: 20,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          const Text('应用图标', style: AppText.titleSm),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _canSwitchIcon
-                            ? '选择桌面图标样式，切换后桌面可能需要几秒刷新'
-                            : '当前平台暂不支持应用内切换图标',
-                        style: AppText.captionSm.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Column(
-                        children: [
-                          for (var i = 0; i < _iconOptions.length; i += 2)
-                            Row(
-                              children: [
-                                for (final option in _iconOptions.sublist(
-                                  i,
-                                  i + 2 > _iconOptions.length
-                                      ? _iconOptions.length
-                                      : i + 2,
-                                ))
-                                  Expanded(
-                                    child: _buildIconOption(context, option),
-                                  ),
-                                if (_iconOptions.length - i == 1)
-                                  const Expanded(child: SizedBox.shrink()),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
+              FyKV(
+                '版本',
+                null,
+                last: true,
+                child: FyMono(
+                  _version.isEmpty ? '—' : 'v$_version',
+                  size: 13,
+                  color: c.ink,
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _groupTitle('通用与系统'),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                SwitchListTile(
-                  value: _rememberLogin,
-                  onChanged: (v) async {
-                    setState(() => _rememberLogin = v);
-                    await context.read<AuthProvider>().setRememberEnabled(v);
-                  },
-                  title: const Text('记住登录状态'),
-                  subtitle: Text(
-                    _rememberLogin
-                        ? '30 天内重新打开免验证码，可快速切换账号'
-                        : '已关闭：退出后需重新验证码登录',
-                    style: AppText.captionSm.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(
-                    Icons.build_circle_outlined,
-                    color: AppTheme.primaryBlue,
-                  ),
-                  title: const Text('大修登录状态'),
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const OverhaulLoginManagerPage(),
-                      ),
-                    );
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(
-                    Icons.info_outline_rounded,
-                    color: AppTheme.primaryBlue,
-                  ),
-                  title: const Text('关于云上飞扬'),
-                  subtitle: Text(_version.isEmpty ? '查看版本与项目信息' : '版本 $_version'),
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const AboutPage()),
-                    );
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(
-                    Icons.developer_mode_rounded,
-                    color: AppTheme.primaryBlue,
-                  ),
-                  title: const Text('开发者选项'),
-                  subtitle: const Text('诊断信息与实验功能'),
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const DeveloperOptionsPage(),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Text(
-              '以上设置仅保存在本设备',
-              style: AppText.captionSm.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-            ),
-          ),
+            ]),
+          ]),
+          const SizedBox(height: 22),
+          const Center(child: FyMono('// 以上设置仅保存在本设备')),
         ],
       ),
     );
   }
 
-  // 应用图标选项：预览图 + 名称，选中加高亮边框
-  Widget _buildIconOption(
+  // ─────────────── 分区内容 ───────────────
+
+  List<Widget> _iconChildren(BuildContext context) {
+    final c = FyColors.of(context);
+    return [
+      Text(
+        _canSwitchIcon
+            ? '选择桌面图标样式，切换后桌面可能需要几秒刷新'
+            : '当前平台暂不支持应用内切换图标',
+        style: FyType.text(12, color: c.dim, height: 1.4),
+      ),
+      const SizedBox(height: 14),
+      // 桌面端 _canSwitchIcon 为假：网格照常展示但点按只弹不支持提示
+      Column(
+        children: [
+          for (var i = 0; i < _iconOptions.length; i += 2)
+            Row(
+              children: [
+                for (final option in _iconOptions.sublist(
+                  i,
+                  i + 2 > _iconOptions.length
+                      ? _iconOptions.length
+                      : i + 2,
+                ))
+                  Expanded(child: _iconOption(context, option)),
+                if (_iconOptions.length - i == 1)
+                  const Expanded(child: SizedBox.shrink()),
+              ],
+            ),
+        ],
+      ),
+      if (_iconSwitching) ...[
+        const SizedBox(height: 14),
+        const FyProgress(),
+      ],
+    ];
+  }
+
+  // 应用图标选项：预览图 + 名称，选中加强调色边框和方块勾
+  Widget _iconOption(
     BuildContext context,
     ({String value, String asset, String label}) option,
   ) {
+    final c = FyColors.of(context);
     final selected = _currentIcon == option.value;
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.card),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: _iconSwitching ? null : () => _switchIcon(option.value),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        margin: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.card),
+          color: selected ? c.panel2 : Colors.transparent,
           border: Border.all(
-            color: selected ? AppTheme.primaryBlue : Colors.transparent,
-            width: 2,
+            color: selected ? c.accent : c.rule,
+            width: selected ? 2 : Fy.hairline,
           ),
-          color: selected
-              ? AppTheme.primaryBlue.withValues(alpha: 0.06)
-              : Theme.of(context).colorScheme.surfaceContainerHighest
-                    .withValues(alpha: 0.3),
         ),
         child: Column(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.card - 2),
-              child: Image.asset(
-                option.asset,
+            Image.asset(
+              option.asset,
+              width: 52,
+              height: 52,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => SizedBox(
                 width: 52,
                 height: 52,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox(
-                  width: 52,
-                  height: 52,
-                  child: Icon(Icons.broken_image_outlined, size: 20),
-                ),
+                child: Icon(Icons.broken_image_outlined, size: 20, color: c.dim),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               option.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppText.captionSm.copyWith(fontWeight: FontWeight.w600),
+              style: FyType.text(
+                12,
+                weight: 600,
+                color: selected ? c.ink : c.ink2,
+              ),
             ),
-            const SizedBox(height: 2),
-            Icon(
-              selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-              size: 14,
-              color: selected
-                  ? AppTheme.primaryBlue
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
+            const SizedBox(height: 6),
+            // 选中记号：强调色方块勾；未选中是细线空方块
+            Container(
+              width: 16,
+              height: 16,
+              decoration: selected
+                  ? null
+                  : BoxDecoration(border: Border.all(color: c.gray)),
+              color: selected ? c.accent : null,
+              child: selected
+                  ? Icon(Icons.check, size: 14, color: c.onAccent)
+                  : null,
             ),
           ],
         ),
@@ -537,19 +338,97 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
     );
   }
 
-  Widget _groupTitle(String title) {
+  // ─────────────── 通用部件 ───────────────
+
+  /// 开关行：标题 + 说明在左，开关在右。
+  Widget _switchRow(
+    BuildContext context,
+    String title,
+    String subtitle,
+    bool value,
+    ValueChanged<bool> onChanged,
+  ) {
+    final c = FyColors.of(context);
     return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpacing.xs,
-        bottom: AppSpacing.sm,
-      ),
-      child: Text(
-        title,
-        style: AppText.caption.copyWith(
-          fontWeight: FontWeight.bold,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: FyType.text(14, weight: 600, color: c.ink)),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: FyType.text(12, color: c.dim, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          FySwitch(value: value, onChanged: onChanged),
+        ],
       ),
     );
+  }
+
+  /// 分区卡：面板 + 黄色短杠眉标标题。
+  Widget _card(
+    BuildContext context,
+    String en,
+    String cn,
+    List<Widget> children,
+  ) {
+    final c = FyColors.of(context);
+    return FyPanel(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(width: 14, height: 3, color: c.mark),
+              const SizedBox(width: 8),
+              FyEyebrow(en),
+              const SizedBox(width: 10),
+              Text(cn, style: FyType.disp(15, weight: 700, color: c.ink)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  /// 宽屏（≥720）两列网格，窄屏单列。
+  List<Widget> _layoutCards(BuildContext context, List<Widget> cards) {
+    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final out = <Widget>[];
+    if (!wide) {
+      for (var i = 0; i < cards.length; i++) {
+        if (i > 0) out.add(const SizedBox(height: 14));
+        out.add(cards[i]);
+      }
+      return out;
+    }
+    for (var i = 0; i < cards.length; i += 2) {
+      if (i > 0) out.add(const SizedBox(height: 14));
+      final second = i + 1 < cards.length ? cards[i + 1] : null;
+      out.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: cards[i]),
+            if (second != null) ...[
+              const SizedBox(width: 14),
+              Expanded(child: second),
+            ],
+          ],
+        ),
+      );
+    }
+    return out;
   }
 }

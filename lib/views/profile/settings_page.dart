@@ -1,22 +1,19 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-
-import '../common/responsive_center.dart';
-
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/api_constants.dart';
 import '../../core/network/api_client.dart';
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
-import '../../services/auth_service.dart';
-import '../common/app_snackbar.dart';
-import '../common/page_insets.dart';
-import 'new_phone_page.dart';
 
+/// 个人设置：资料编辑（头像 / 昵称 / 校区）与技术员接单意愿。
+///
+/// 邮箱（迁往「账号与安全」）、更换手机号、注销账号、退出登录
+/// 已不在本页；联系客服仅提示到群内找管理员。宽屏（≥720）时分区卡
+/// 排成两列，窄屏单列。
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -25,12 +22,10 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  final AuthService _authService = AuthService();
-
   late TextEditingController _nicknameController;
   String _nicknameInitialValue = ''; // 云端昵称基线，用于判断用户是否编辑过
   late String _campus;
-  late double _wantsSliderValue;
+  late int _wantsIndex; // 接单意向在 _wantsLetters 中的下标
   late bool _canDuo;
   late int _maxConcurrent; // 同时接单上限（服务端限 1-10）
   String _avatarUrl = '';
@@ -45,6 +40,8 @@ class _SettingsPageState extends State<SettingsPage> {
     'd': '增加接单',
     'e': '全力接单',
   };
+  // 分段控件里的两字短标：窄屏单列时 5 段也要放得下
+  static const List<String> _wantsShort = ['暂停', '减少', '正常', '增加', '全力'];
 
   @override
   void initState() {
@@ -65,7 +62,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     final wantsLetter = user.wants ?? 'c';
     final idx = _wantsLetters.indexOf(wantsLetter);
-    _wantsSliderValue = (idx != -1 ? idx : 2).toDouble();
+    _wantsIndex = idx != -1 ? idx : 2;
 
     _canDuo = user.canDuo == 1;
     _maxConcurrent = user.maxConcurrent.clamp(1, 10);
@@ -93,7 +90,7 @@ class _SettingsPageState extends State<SettingsPage> {
       }
       final wantsLetter = user.wants ?? 'c';
       final idx = _wantsLetters.indexOf(wantsLetter);
-      if (idx != -1) _wantsSliderValue = idx.toDouble();
+      if (idx != -1) _wantsIndex = idx;
       _canDuo = user.canDuo == 1;
       _maxConcurrent = user.maxConcurrent.clamp(1, 10);
       if (user.avatarUrl.isNotEmpty) _avatarUrl = user.avatarUrl;
@@ -117,7 +114,7 @@ class _SettingsPageState extends State<SettingsPage> {
     } catch (_) {
       // 相册权限被拒等场景：image_picker 会抛出异常而非返回 null
       if (!mounted) return;
-      showAppSnackBar(context, '无法打开相册，请检查相册权限设置', type: SnackBarType.error);
+      showFyToast(context, '无法打开相册，请检查相册权限设置', tone: FyTone.danger);
       return;
     }
     if (picked == null) return;
@@ -130,10 +127,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
     if (res.success && res.data != null) {
       setState(() => _avatarUrl = res.data!);
-      showAppSnackBar(context, '头像上传成功，请保存设置', type: SnackBarType.success);
+      showFyToast(context, '头像上传成功，请保存设置', tone: FyTone.ok);
     } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(res.message ?? '头像上传失败')));
+      showFyToast(context, res.message ?? '头像上传失败', tone: FyTone.danger);
     }
   }
 
@@ -154,7 +150,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     bool okTech = true;
     if (currentUser.isTechnician) {
-      final wantsLetter = _wantsLetters[_wantsSliderValue.round()];
+      final wantsLetter = _wantsLetters[_wantsIndex];
       okTech = await auth.updateTechSettings(
         wants: wantsLetter,
         canDuo: _canDuo ? 1 : 0,
@@ -166,62 +162,12 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _isSaving = false);
 
     if (okProfile && okTech) {
-      showAppSnackBar(context, '个人资料更新成功！', type: SnackBarType.success);
+      showFyToast(context, '个人资料更新成功！', tone: FyTone.ok);
       Navigator.pop(context);
     } else if (okProfile && !okTech) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('个人资料已保存，但技术员设置保存失败，请重试')));
+      showFyToast(context, '个人资料已保存，但技术员设置保存失败，请重试', tone: FyTone.warn);
     } else {
-      showAppSnackBar(context, '保存失败，请稍后重试', type: SnackBarType.error);
-    }
-  }
-
-  Future<void> _changeEmail() async {
-    final email = await showDialog<String>(
-      context: context,
-      builder: (ctx) => const _EmailDialog(),
-    );
-    if (email == null || !mounted) return;
-
-    final ok = await _authService.newEmail(email);
-    if (!mounted) return;
-    if (!ok) {
-      showAppSnackBar(context, '变更失败，请稍后重试', type: SnackBarType.error);
-      return;
-    }
-    // 服务端 newemail 只把新邮箱存为待验证状态并发验证邮件，验证完成后才真正生效
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('验证邮件已发送至新邮箱，请查收邮件完成验证后生效')));
-    context.read<AuthProvider>().refreshUserInfo();
-  }
-
-  Future<void> _deleteAccount() async {
-    // 注销不可逆：除红色确认按钮外，还要求手动输入本机手机号才能执行，
-    // 防止误触一次性永久删除全部数据
-    final auth = context.read<AuthProvider>();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => _DeleteAccountDialog(phone: auth.user?.phone ?? ''),
-    );
-
-    if (ok != true) return;
-    if (!mounted) return;
-
-    final deleted = await _authService.deleteAccount();
-    if (!mounted) return;
-
-    if (deleted) {
-      // 注销后移除本机保存的该账号，避免残留过期凭据
-      await auth.removeSavedAccount(auth.user?.phone ?? '');
-      await auth.logout();
-      if (!mounted) return;
-      showAppSnackBar(context, '账号已成功注销', type: SnackBarType.success);
-      Navigator.pop(context);
-    } else {
-      if (!mounted) return;
-      showAppSnackBar(context, '注销失败，请稍后重试或联系管理员', type: SnackBarType.error);
+      showFyToast(context, '保存失败，请稍后重试', tone: FyTone.danger);
     }
   }
 
@@ -230,386 +176,250 @@ class _SettingsPageState extends State<SettingsPage> {
     final auth = context.watch<AuthProvider>();
     final isTech = auth.isTechnician;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('个人设置')),
-      body: ResponsiveCenter(
-        child: ListView(
-          padding: pageListPadding(context),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  children: [
-                    GestureDetector(
-                      onTap: _isUploadingAvatar ? null : _pickAvatar,
-                      child: Stack(
-                        children: [
-                          CircleAvatar(
-                            radius: 40,
-                            // 底色随主题翻转，深色模式下不再是刺眼亮灰圆盘
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest,
-                            // 无头像时显示本地图标兜底，不向第三方图床发起请求
-                            backgroundImage: _avatarUrl.isNotEmpty
-                                ? CachedNetworkImageProvider(_avatarUrl)
-                                : null,
-                            child: _avatarUrl.isNotEmpty
-                                ? null
-                                : Icon(
-                                    Icons.person_rounded,
-                                    size: 44,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                          ),
-                          Positioned(
-                            bottom: 0,
-                            right: 0,
-                            child: CircleAvatar(
-                              radius: 12,
-                              backgroundColor: AppTheme.primaryBlue,
-                              child: _isUploadingAvatar
-                                  ? const SizedBox(
-                                      width: 12,
-                                      height: 12,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.camera_alt,
-                                      size: 14,
-                                      color: Colors.white,
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      '点击更换头像',
-                      style: AppText.captionSm.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    TextField(
-                      controller: _nicknameController,
-                      decoration: const InputDecoration(labelText: '用户昵称'),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    DropdownButtonFormField<String>(
-                      initialValue: _campus,
-                      decoration: const InputDecoration(labelText: '所在校区'),
-                      items: ApiConstants.campuses
-                          .map(
-                            (c) => DropdownMenuItem(value: c, child: Text(c)),
-                          )
-                          .toList(),
-                      onChanged: (v) => setState(() => _campus = v!),
-                    ),
-                  ],
+    return FyPage(
+      en: 'SETTINGS',
+      title: '个人设置',
+      body: FyBody(
+        maxWidth: 860,
+        children: [
+          ..._layoutCards(context, [
+            _card(context, 'PROFILE', '资料编辑', _profileChildren(context)),
+            if (isTech)
+              _card(
+                context,
+                'TECH PREF',
+                '技术员接单意愿',
+                _techChildren(context),
+              ),
+          ]),
+          const SizedBox(height: 18),
+          // 资料与技术员设置一起保存，按钮放在两列网格之后占满整行
+          FyButton(
+            '保存修改',
+            large: true,
+            expand: true,
+            busy: _isSaving,
+            onPressed: _isSaving ? null : _saveSettings,
+          ),
+          const SizedBox(height: 14),
+          // 页尾：联系客服（原「联系客服」行的延续）
+          _card(context, 'SUPPORT', '联系客服', [
+            FyActionRow(
+              '需要帮助？',
+              meta: isTech ? '请在技术员群中联系群主或管理员' : '请在会员群中联系群主或管理员',
+              first: true,
+              onTap: () => showFyToast(
+                context,
+                '请在技术员群中联系群主或管理员',
+                tone: FyTone.info,
+              ),
+            ),
+          ]),
+          const SizedBox(height: 24),
+          const Center(child: FyMono('// SCU FEIYANG CLUB · FOC')),
+        ],
+      ),
+    );
+  }
+
+  // ─────────────── 各分区内容 ───────────────
+
+  List<Widget> _profileChildren(BuildContext context) {
+    final c = FyColors.of(context);
+    return [
+      Row(
+        children: [
+          _avatar(context),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '头像',
+                  style: FyType.text(14, weight: 600, color: c.ink),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '点击更换头像',
+                  style: FyType.text(12, color: c.dim, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      FyField(controller: _nicknameController, label: '用户昵称'),
+      const SizedBox(height: 16),
+      FySelect(
+        label: '所在校区',
+        options: ApiConstants.campuses,
+        value: _campus,
+        onChanged: (v) => setState(() => _campus = v),
+      ),
+    ];
+  }
+
+  List<Widget> _techChildren(BuildContext context) {
+    final c = FyColors.of(context);
+    return [
+      Text('接单意向', style: FyType.text(14, weight: 500, color: c.ink2)),
+      const SizedBox(height: 8),
+      FySegmented(
+        options: _wantsShort,
+        current: _wantsIndex,
+        onChanged: (i) => setState(() => _wantsIndex = i),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        '当前：${_wantsLabels[_wantsLetters[_wantsIndex]] ?? ''}',
+        style: FyType.text(12, color: c.dim, height: 1.4),
+      ),
+      const SizedBox(height: 16),
+      FySelect(
+        label: '同时接单上限',
+        options: [for (var i = 1; i <= 10; i++) '$i'],
+        value: '$_maxConcurrent',
+        onChanged: (v) => setState(() => _maxConcurrent = int.parse(v)),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        '同时维修中的工单达到上限后，系统将暂停自动派新单给您',
+        style: FyType.text(12, color: c.dim, height: 1.4),
+      ),
+      const SizedBox(height: 8),
+      _switchRow(
+        '多校区接单意愿',
+        '开启后将支持接收来自其他校区同学的设备报修工单',
+        _canDuo,
+        (v) => setState(() => _canDuo = v),
+      ),
+    ];
+  }
+
+  // ─────────────── 通用部件 ───────────────
+
+  /// 头像：方框（设计系统的「我的」同款），上传中盖一层斜线纹进度。
+  Widget _avatar(BuildContext context) {
+    final c = FyColors.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _isUploadingAvatar ? null : _pickAvatar,
+      child: Stack(
+        children: [
+          FyAvatar(
+            size: 72,
+            square: true,
+            logoFallback: true,
+            fallback: _nicknameController.text.trim(),
+            image: _avatarUrl.isNotEmpty
+                ? CachedNetworkImageProvider(_avatarUrl)
+                : null,
+          ),
+          if (_isUploadingAvatar)
+            Positioned.fill(
+              child: ColoredBox(
+                color: c.paper.withValues(alpha: 0.6),
+                child: const Padding(
+                  padding: EdgeInsets.all(22),
+                  child: FyProgress(),
                 ),
               ),
             ),
-            if (isTech) ...[
-              const SizedBox(height: AppSpacing.lg),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('技术员接单意愿与设置', style: AppText.title),
-                      const SizedBox(height: AppSpacing.lg),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('接单意向：'),
-                          Text(
-                            _wantsLabels[_wantsLetters[_wantsSliderValue
-                                    .round()]] ??
-                                '',
-                            style: AppText.titleSm.copyWith(
-                              color: AppTheme.primaryBlue,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Slider(
-                        value: _wantsSliderValue,
-                        min: 0,
-                        max: 4,
-                        divisions: 4,
-                        onChanged: (v) => setState(() => _wantsSliderValue = v),
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('同时接单上限：'),
-                          Text(
-                            '$_maxConcurrent 单',
-                            style: AppText.titleSm.copyWith(
-                              color: AppTheme.primaryBlue,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Slider(
-                        value: _maxConcurrent.toDouble(),
-                        min: 1,
-                        max: 10,
-                        divisions: 9,
-                        label: '$_maxConcurrent',
-                        onChanged: (v) =>
-                            setState(() => _maxConcurrent = v.round()),
-                      ),
-                      Text(
-                        '同时维修中的工单达到上限后，系统将暂停自动派新单给您',
-                        style: AppText.captionSm.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      SwitchListTile(
-                        title: const Text('多校区接单意愿'),
-                        subtitle: const Text('开启后将支持接收来自其他校区同学的设备报修工单'),
-                        value: _canDuo,
-                        onChanged: (v) => setState(() => _canDuo = v),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ],
-                  ),
+        ],
+      ),
+    );
+  }
+
+  /// 开关行：标题 + 说明在左，开关在右。
+  Widget _switchRow(
+    String title,
+    String subtitle,
+    bool value,
+    ValueChanged<bool> onChanged,
+  ) {
+    final c = FyColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: FyType.text(14, weight: 600, color: c.ink)),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: FyType.text(12, color: c.dim, height: 1.4),
                 ),
-              ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          FySwitch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+
+  /// 分区卡：面板 + 黄色短杠眉标标题。
+  Widget _card(
+    BuildContext context,
+    String en,
+    String cn,
+    List<Widget> children,
+  ) {
+    final c = FyColors.of(context);
+    return FyPanel(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(width: 14, height: 3, color: c.mark),
+              const SizedBox(width: 8),
+              FyEyebrow(en),
+              const SizedBox(width: 10),
+              Text(cn, style: FyType.disp(15, weight: 700, color: c.ink)),
             ],
-            const SizedBox(height: AppSpacing.lg),
-            Card(
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.email_outlined),
-                    title: const Text('接收进度通知邮箱'),
-                    subtitle: Text(
-                      auth.user?.email.isNotEmpty == true
-                          ? auth.user!.email
-                          : '未绑定',
-                    ),
-                    trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                    onTap: _changeEmail,
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.phone_android_outlined),
-                    title: const Text('更换手机号'),
-                    subtitle: Text(
-                      auth.user?.phone.isNotEmpty == true
-                          ? auth.user!.phone
-                          : '未绑定',
-                    ),
-                    trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                    onTap: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const NewPhonePage()),
-                      );
-                      if (mounted) _syncFromRemote();
-                    },
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.support_agent_outlined),
-                    title: const Text('联系客服'),
-                    subtitle: Text(
-                      isTech ? '请在技术员群中联系群主或管理员' : '请在会员群中联系群主或管理员',
-                    ),
-                    onTap: () {
-                      Clipboard.setData(
-                        const ClipboardData(text: ApiConstants.supportPhone),
-                      );
-                      HapticFeedback.selectionClick();
-                      showAppSnackBar(
-                        context,
-                        '客服电话 ${ApiConstants.supportPhone} 已复制',
-                        type: SnackBarType.error,
-                      );
-                    },
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.delete_forever_outlined,
-                      color: AppTheme.errorRed,
-                    ),
-                    title: const Text(
-                      '注销云上飞扬账号',
-                      style: TextStyle(color: AppTheme.errorRed),
-                    ),
-                    onTap: _deleteAccount,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xxl),
-            ElevatedButton(
-              onPressed: _isSaving ? null : _saveSettings,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              child: _isSaving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('保存修改'),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            OutlinedButton(
-              onPressed: () async {
-                await auth.logout();
-                if (context.mounted) {
-                  Navigator.pop(context);
-                  showAppSnackBar(context, '已退出登录', type: SnackBarType.error);
-                }
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.errorRed,
-                side: const BorderSide(color: AppTheme.errorRed),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              child: const Text('退出当前账号'),
-            ),
-            const SizedBox(height: 32),
-          ],
-        ),
+          ),
+          const SizedBox(height: 16),
+          ...children,
+        ],
       ),
     );
   }
-}
 
-// 独立的邮箱修改弹窗：controller 由 State 持有并释放，提交前做格式校验
-class _EmailDialog extends StatefulWidget {
-  const _EmailDialog();
-
-  @override
-  State<_EmailDialog> createState() => _EmailDialogState();
-}
-
-class _EmailDialogState extends State<_EmailDialog> {
-  final _emailController = TextEditingController();
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('修改接收通知邮箱'),
-      content: TextField(
-        controller: _emailController,
-        keyboardType: TextInputType.emailAddress,
-        decoration: const InputDecoration(
-          labelText: '新邮箱地址',
-          hintText: 'example@scu.edu.cn',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
-        ElevatedButton(
-          onPressed: () {
-            final email = _emailController.text.trim();
-            if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-              showAppSnackBar(context, '请输入有效的邮箱地址', type: SnackBarType.error);
-              return;
-            }
-            Navigator.pop(context, email);
-          },
-          child: const Text('确认'),
-        ),
-      ],
-    );
-  }
-}
-
-/// 注销账号二次确认：仅当输入内容与本机登录手机号完全一致时才允许确认。
-class _DeleteAccountDialog extends StatefulWidget {
-  final String phone;
-
-  const _DeleteAccountDialog({required this.phone});
-
-  @override
-  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
-}
-
-class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
-  final _controller = TextEditingController();
-
-  bool get _matched => _controller.text.trim() == widget.phone;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('确认注销账号？'),
-      // 横屏弹出键盘后可用高度骤减：内容允许滚动，按钮不再被顶出屏幕；
-      // 不设 autofocus，避免横屏下键盘一弹就把弹窗压爆
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+  /// 宽屏（≥720）两列网格，窄屏单列。
+  List<Widget> _layoutCards(BuildContext context, List<Widget> cards) {
+    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final out = <Widget>[];
+    if (!wide) {
+      for (var i = 0; i < cards.length; i++) {
+        if (i > 0) out.add(const SizedBox(height: 14));
+        out.add(cards[i]);
+      }
+      return out;
+    }
+    for (var i = 0; i < cards.length; i += 2) {
+      if (i > 0) out.add(const SizedBox(height: 14));
+      final second = i + 1 < cards.length ? cards[i + 1] : null;
+      out.add(
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('注销后所有报修历史、技术员积分和个人数据将被永久删除且无法恢复！'),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              '请输入本机登录手机号 ${widget.phone} 以确认：',
-              style: AppText.captionSm.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _controller,
-              keyboardType: TextInputType.phone,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(11),
-              ],
-              onChanged: (_) => setState(() {}),
-            ),
+            Expanded(child: cards[i]),
+            if (second != null) ...[
+              const SizedBox(width: 14),
+              Expanded(child: second),
+            ],
           ],
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('取消'),
-        ),
-        ElevatedButton(
-          onPressed: _matched ? () => Navigator.pop(context, true) : null,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.errorRed,
-            disabledBackgroundColor: Theme.of(context).colorScheme.onSurface
-                .withValues(alpha: 0.12),
-          ),
-          child: const Text('确认注销'),
-        ),
-      ],
-    );
+      );
+    }
+    return out;
   }
 }

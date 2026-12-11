@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,10 +16,10 @@ import '../views/profile/about_page.dart';
 import '../views/profile/app_settings_page.dart';
 import '../views/profile/settings_page.dart';
 
-  /// 我的：身份卡，以及报修、外观、账号、通用四组设置。
-  ///
-  /// 主题和文字大小在这里直接调；资料、邮箱、通行密钥、设备管理已原生
-  /// 内嵌（views/account/account_page.dart），不再跳转网页账号中心。
+/// 我的：身份卡，以及报修、外观、账号、通用四组设置。
+///
+/// 主题和文字大小在这里直接调；资料、邮箱、通行密钥、设备管理已原生
+/// 内嵌（views/account/account_page.dart），不再跳转网页账号中心。
 class MePage extends StatelessWidget {
   const MePage({super.key});
 
@@ -94,15 +95,38 @@ class MePage extends StatelessWidget {
                           _InlineControl(
                             label: '主题',
                             first: true,
-                            child: FySegmented(
-                              options: const ['跟随系统', '浅色', '深色'],
-                              current: switch (theme.themeMode) {
-                                ThemeMode.light => 1,
-                                ThemeMode.dark => 2,
-                                ThemeMode.system => 0,
-                              },
-                              onChanged: (i) =>
-                                  theme.setThemeMode(ThemeMode.values[i]),
+                            // 主题切换：web 直接瞬时切换（扩散动画在 web 的
+                            // 截图环节不可靠）；原生端走圆圈扩散
+                            child: Builder(
+                              builder: (segContext) => FySegmented(
+                                options: const ['跟随系统', '浅色', '深色'],
+                                current: switch (theme.themeMode) {
+                                  ThemeMode.light => 1,
+                                  ThemeMode.dark => 2,
+                                  ThemeMode.system => 0,
+                                },
+                                onChanged: (i) {
+                                  if (kIsWeb) {
+                                    theme.setThemeMode(ThemeMode.values[i]);
+                                    return;
+                                  }
+                                  final box =
+                                      segContext.findRenderObject as RenderBox;
+                                  final segment = box.size.width / 3;
+                                  final center = box.localToGlobal(
+                                    Offset(
+                                      segment * (i + 0.5),
+                                      box.size.height / 2,
+                                    ),
+                                  );
+                                  fyRevealTheme(
+                                    segContext,
+                                    center,
+                                    () =>
+                                        theme.setThemeMode(ThemeMode.values[i]),
+                                  );
+                                },
+                              ),
                             ),
                           ),
                           _InlineControl(
@@ -147,10 +171,8 @@ class MePage extends StatelessWidget {
                             FyActionRow(
                               '升级飞扬账号',
                               meta: '重新登录即可，数据不变',
-                              onTap: () => pushFyPage(
-                                context,
-                                const LoginPage(),
-                              ),
+                              onTap: () =>
+                                  pushFyPage(context, const LoginPage()),
                             ),
                           if (auth.isLoggedIn)
                             FyActionRow(
@@ -302,7 +324,8 @@ class MePage extends StatelessWidget {
     await pushFyPage(context, page(context));
   }
 
-  Future<void> _logout(BuildContext context) async {    final ok = await showFyConfirm(
+  Future<void> _logout(BuildContext context) async {
+    final ok = await showFyConfirm(
       context,
       en: 'SIGN OUT',
       title: '退出登录',

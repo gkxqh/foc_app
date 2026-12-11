@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants/service_texts.dart';
 import '../../core/constants/ticket_status.dart';
 import '../../core/layout/window_class.dart';
 import '../../fy/fy.dart';
@@ -11,7 +10,6 @@ import '../../providers/auth_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/ticket_provider.dart';
 import '../auth/login_page.dart';
-import 'announcement_page.dart';
 import 'claim_plaza_page.dart';
 import 'repair_terms_page.dart';
 import 'scan_give_page.dart';
@@ -74,23 +72,6 @@ class _TicketsPageState extends State<TicketsPage> {
     }
     await pushFyPage(context, TicketDetailPage(ticket: ticket));
     if (mounted) _refreshData();
-  }
-
-  void _openAnnouncement(ConfigProvider config) {
-    final String body;
-    if (config.submitTips.isNotEmpty &&
-        config.globalTips.isNotEmpty &&
-        config.submitTips != config.globalTips) {
-      body =
-          '**【最新公告】**\n\n${config.submitTips}\n\n---\n\n**【服务须知与条款】**\n\n${config.globalTips}';
-    } else {
-      body = config.globalTips.isNotEmpty
-          ? config.globalTips
-          : (config.submitTips.isNotEmpty
-                ? config.submitTips
-                : ServiceTexts.fallbackRepairTerms);
-    }
-    pushFyPage(context, AnnouncementPage(body: body));
   }
 
   @override
@@ -261,17 +242,6 @@ class _TicketsPageState extends State<TicketsPage> {
     final pool = _segment == 0 ? active : history;
 
     return [
-      // 公告（技术员可在软件设置里关闭）
-      if (config.showAnnouncement &&
-          (config.submitTips.isNotEmpty || config.globalTips.isNotEmpty)) ...[
-        FyNotice(
-          config.submitTips.isNotEmpty ? config.submitTips : config.globalTips,
-          actionLabel: '查看',
-          onTap: () => _openAnnouncement(config),
-        ),
-        const SizedBox(height: 14),
-      ],
-
       // 报修通道关闭提示（仅进行中段）
       if (_segment == 0 && !config.repairFlag) ...[
         FyNotice(
@@ -313,28 +283,28 @@ class _TicketsPageState extends State<TicketsPage> {
         )
       else ...[
         Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.only(bottom: 10),
           child: Row(
             children: [
               FyEyebrow(_segment == 0 ? 'ACTIVE' : 'HISTORY', slash: true),
               const SizedBox(width: 8),
-              Text('共 ${pool.length} 单', style: FyType.mono(12, color: c.dim)),
+              Text('共 ${pool.length} 单', style: FyType.mono(12, color: c.gray)),
             ],
           ),
         ),
-        FyPanel(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Column(
-            children: [
-              for (var i = 0; i < pool.length; i++)
-                _TicketCard(
-                  ticket: pool[i],
-                  current: twoPane && pool[i].id == '${_selectedId ?? ''}',
-                  onTap: () => _openDetail(pool[i]),
-                ),
-            ],
+        // 每单一张切角卡片：底色与细线给足质感，间距留出呼吸
+        for (var i = 0; i < pool.length; i++) ...[
+          FyPanel(
+            cut: true,
+            padding: const EdgeInsets.all(14),
+            child: _TicketCard(
+              ticket: pool[i],
+              current: twoPane && pool[i].id == '${_selectedId ?? ''}',
+              onTap: () => _openDetail(pool[i]),
+            ),
           ),
-        ),
+          if (i != pool.length - 1) const SizedBox(height: 12),
+        ],
       ],
 
       // 用户主操作（有工单时放在列表后面，避免和空态按钮重复）
@@ -441,25 +411,25 @@ class _TicketCard extends StatelessWidget {
             style: FyType.text(14, weight: 600, color: c.ink, height: 1.4),
           ),
           if (ticket.repairDescription.isNotEmpty) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             Text(
               ticket.repairDescription,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: FyType.text(12, color: c.dim, height: 1.4),
+              style: FyType.text(13, color: c.gray, height: 1.45),
             ),
           ],
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Row(
             children: [
-              FyMono('NO.${ticket.id.padLeft(6, '0')}', size: 11),
-              const SizedBox(width: 8),
+              FyMono('NO.${ticket.id.padLeft(6, '0')}', size: 12, color: c.gray),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   '${ticket.campus}${ticket.computerBrand.isEmpty ? '' : ' · ${ticket.computerBrand}'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: FyType.mono(11, color: c.dim),
+                  style: FyType.mono(12, color: c.gray),
                 ),
               ),
             ],
@@ -495,11 +465,11 @@ class _Leaderboard extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final campus in const ['总榜', '江安', '望江'])
+            for (final tab in const ['总榜', '月榜'])
               FyChip(
-                campus,
-                selected: config.selectedCampusTab == campus,
-                onTap: (_) => config.setCampusTab(campus),
+                tab,
+                selected: config.selectedCampusTab == tab,
+                onTap: (_) => config.setCampusTab(tab),
               ),
           ],
         ),

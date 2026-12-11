@@ -26,14 +26,14 @@ class ConfigService {
     return [];
   }
 
-  // 获取技术员排行榜 (总榜/江安/望江)
-  Future<List<TopTechModel>> getTopTech({String? campus}) async {
+  // 获取技术员排行榜（总榜/校区榜/月榜）。月榜 range=month 待服务端实现，暂回退总榜
+  Future<List<TopTechModel>> getTopTech({String? campus, bool monthly = false}) async {
     final query = <String, dynamic>{};
     if (campus == '江安') {
       query['campus'] = 'j';
     } else if (campus == '望江' || campus == '华西') {
       query['campus'] = 'm';
-    }
+      if (monthly) {        query['range'] = 'month';      }    }
 
     final res = await _client.get(
       ApiConstants.getTopTech,

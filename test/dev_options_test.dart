@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foc_app/core/layout/window_class.dart';
+import 'package:foc_app/fy/fy.dart';
 import 'package:foc_app/models/user_model.dart';
 import 'package:foc_app/providers/auth_provider.dart';
 import 'package:foc_app/providers/dev_options_provider.dart';
@@ -68,7 +69,7 @@ void main() {
 
       expect(find.text('开发者选项'), findsOneWidget);
       expect(find.text('显示「无需确认直接结束工单」'), findsOneWidget);
-      expect(find.byType(SwitchListTile), findsOneWidget);
+      expect(find.byType(FySwitch), findsOneWidget);
       for (final label in ['版本', '构建模式', '平台', '布局', '登录', 'API 地址']) {
         expect(find.text(label), findsOneWidget);
       }
@@ -82,14 +83,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(dev.directFinishEnabled, isFalse);
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.byType(FySwitch));
       await tester.pumpAndSettle();
 
       expect(dev.directFinishEnabled, isTrue);
-      expect(
-        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isTrue,
-      );
+      expect(tester.widget<FySwitch>(find.byType(FySwitch)).value, isTrue);
     });
 
     testWidgets('未登录时诊断信息显示未登录，复制后弹出提示', (tester) async {
@@ -103,6 +101,8 @@ void main() {
       await tester.tap(find.text('复制诊断信息'));
       await tester.pump();
       expect(find.text('诊断信息已复制'), findsOneWidget);
+      // toast 有 2 秒驻留定时器，测试结束前泵完，避免 pending-timer 断言
+      await tester.pump(const Duration(milliseconds: 2600));
     });
 
     testWidgets('布局模式分段按钮：点「手机」切为强制手机布局', (tester) async {
@@ -110,21 +110,14 @@ void main() {
       await tester.pumpWidget(_host(dev));
       await tester.pumpAndSettle();
 
-      expect(find.byType(SegmentedButton<LayoutMode>), findsOneWidget);
+      expect(find.byType(FySegmented), findsOneWidget);
       expect(dev.layoutMode, LayoutMode.auto);
 
       await tester.tap(find.text('手机'));
       await tester.pumpAndSettle();
 
       expect(dev.layoutMode, LayoutMode.compact);
-      expect(
-        tester
-            .widget<SegmentedButton<LayoutMode>>(
-              find.byType(SegmentedButton<LayoutMode>),
-            )
-            .selected,
-        {LayoutMode.compact},
-      );
+      expect(tester.widget<FySegmented>(find.byType(FySegmented)).current, 1);
     });
   });
 }
