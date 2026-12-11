@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foc_app/views/home/announcement_page.dart';
+import 'package:foc_app/views/tickets/announcement_page.dart';
 
 void main() {
   testWidgets('公告页渲染标题栏与 Markdown 正文', (tester) async {
@@ -15,7 +15,7 @@ void main() {
     expect(find.text('公告与服务须知'), findsOneWidget);
     expect(find.text('正文第一段测试内容。'), findsOneWidget);
     expect(find.text('列表项一'), findsOneWidget);
-    final rect = tester.getRect(find.byType(Markdown));
+    final rect = tester.getRect(find.byType(MarkdownBody));
     expect(rect.height, greaterThan(0));
     expect(rect.width, greaterThan(0));
   });

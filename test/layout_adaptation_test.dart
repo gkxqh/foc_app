@@ -7,11 +7,10 @@ import 'package:foc_app/providers/dev_options_provider.dart';
 import 'package:foc_app/providers/ticket_provider.dart';
 import 'package:foc_app/providers/update_provider.dart';
 import 'package:foc_app/views/activity/number_page.dart';
-import 'package:foc_app/views/home/home_page.dart';
-import 'package:foc_app/views/home/ticket_detail_view.dart';
+import 'package:foc_app/views/tickets/tickets_page.dart';
+import 'package:foc_app/views/tickets/ticket_detail_page.dart';
 import 'package:foc_app/models/ticket_model.dart';
 import 'package:foc_app/views/profile/about_page.dart';
-import 'package:foc_app/views/profile/history_page.dart';
 import 'package:provider/provider.dart';
 
 /// 横屏/折叠屏适配回归：在各关键窗口尺寸下 pump 真实页面。
@@ -73,7 +72,7 @@ void main() {
     testWidgets('home smoke @ ${entry.key}', (tester) async {
       setView(tester, entry.value);
       await tester.pumpWidget(
-        host(const HomePage()),
+        host(const TicketsPage()),
       );
       await settle(tester);
     });
@@ -96,7 +95,7 @@ void main() {
 
     testWidgets('history smoke @ ${entry.key}', (tester) async {
       setView(tester, entry.value);
-      await tester.pumpWidget(host(const HistoryPage()));
+      await tester.pumpWidget(host(const TicketsPage(initialSegment: 1)));
       await settle(tester);
     });
 

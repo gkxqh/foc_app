@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foc_app/main.dart';
 import 'package:foc_app/providers/config_provider.dart';
-import 'package:foc_app/views/home/repair_terms_page.dart';
+import 'package:foc_app/fy/fy.dart';
+import 'package:foc_app/views/tickets/repair_terms_page.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -39,17 +40,18 @@ void main() {
     expect(find.text('报修须知与服务条款'), findsOneWidget);
 
     // Initial state: checkbox is unselected
-    final checkboxFinder = find.byType(Checkbox);
+    final checkboxFinder = find.byType(FyCheckbox);
     expect(checkboxFinder, findsOneWidget);
-    Checkbox checkbox = tester.widget(checkboxFinder);
+    FyCheckbox checkbox = tester.widget(checkboxFinder);
     expect(checkbox.value, false);
 
-    // Tap checkbox without scrolling to bottom
-    await tester.tap(find.byType(CheckboxListTile));
+    // Tap the check row without scrolling to bottom
+    await tester.tap(find.text('我已阅读并同意上述报修须知与服务条款'));
     await tester.pump();
 
-    // Verification: SnackBar with prompt is displayed
+    // Verification: toast prompt is displayed
     expect(find.text('看都没看完点什么点(#`Д´)ﾉ'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2600));
     checkbox = tester.widget(checkboxFinder);
     expect(checkbox.value, false);
 
@@ -57,8 +59,8 @@ void main() {
     await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -1000));
     await tester.pumpAndSettle();
 
-    // Tap checkbox again after scrolling to bottom
-    await tester.tap(find.byType(CheckboxListTile));
+    // Tap the check row again after scrolling to bottom
+    await tester.tap(find.text('我已阅读并同意上述报修须知与服务条款'));
     await tester.pumpAndSettle();
 
     // Checkbox should now be checked
@@ -66,9 +68,9 @@ void main() {
     expect(checkbox.value, true);
 
     // Submit button should be enabled
-    final submitButtonFinder = find.widgetWithText(ElevatedButton, '我已知晓并同意，开始报修');
+    final submitButtonFinder = find.widgetWithText(FyButton, '我已知晓并同意，开始报修');
     expect(submitButtonFinder, findsOneWidget);
-    final ElevatedButton submitButton = tester.widget(submitButtonFinder);
+    final FyButton submitButton = tester.widget(submitButtonFinder);
     expect(submitButton.onPressed, isNotNull);
   });
 }

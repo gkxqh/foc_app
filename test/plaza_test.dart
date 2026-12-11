@@ -8,7 +8,7 @@ import 'package:foc_app/models/user_model.dart';
 import 'package:foc_app/providers/auth_provider.dart';
 import 'package:foc_app/providers/plaza_provider.dart';
 import 'package:foc_app/services/ticket_service.dart';
-import 'package:foc_app/views/home/claim_plaza_page.dart';
+import 'package:foc_app/views/tickets/claim_plaza_page.dart';
 import 'package:provider/provider.dart';
 
 TicketModel _ticket({

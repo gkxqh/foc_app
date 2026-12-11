@@ -13,12 +13,12 @@ import '../providers/ticket_provider.dart';
 import '../providers/update_provider.dart';
 import '../views/auth/login_page.dart';
 import '../views/common/update_dialog.dart';
-import '../views/home/announcement_page.dart';
-import '../views/home/claim_plaza_page.dart';
-import '../views/home/home_page.dart';
-import '../views/home/repair_terms_page.dart';
-import '../views/home/scan_give_page.dart';
-import '../views/home/ticket_detail_page.dart';
+import '../views/tickets/announcement_page.dart';
+import '../views/tickets/claim_plaza_page.dart';
+import '../views/tickets/tickets_page.dart';
+import '../views/tickets/repair_terms_page.dart';
+import '../views/tickets/scan_give_page.dart';
+import '../views/tickets/ticket_detail_page.dart';
 import '../views/overhaul/overhaul_home_page.dart';
 
 /// 工作台：按身份聚合“现在要处理的事”。
@@ -321,7 +321,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                 action: FyButton(
                   '全部',
                   kind: FyButtonKind.ghost,
-                  onPressed: () => _open(const HomePage()),
+                  onPressed: () => _open(const TicketsPage()),
                 ),
               ),
               if (tickets.lastError != null)
@@ -369,7 +369,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                   '历史工单',
                   meta: '${history.length} 条',
                   first: active.isEmpty,
-                  onTap: () => _open(const HomePage()),
+                  onTap: () => _open(const TicketsPage(initialSegment: 1)),
                 ),
             ],
           ),

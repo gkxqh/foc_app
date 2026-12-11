@@ -4,12 +4,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/ticket_provider.dart';
 import '../../services/qr_login_service.dart';
-import '../common/confirm_dialog.dart';
-
 import 'give_order_page.dart';
 
 /// 扫码页（技术员「扫码接单」/ 所有用户「扫一扫」共用）
@@ -95,12 +93,11 @@ class _ScanGivePageState extends State<ScanGivePage> {
     }
     final platform = requester.platform.isEmpty ? '未知设备' : requester.platform;
     final ip = requester.maskedIp.isEmpty ? '未知' : requester.maskedIp;
-    final ok = await showConfirmDialog(
+    final ok = await showFyConfirm(
       context,
+      en: 'QR LOGIN',
       title: '允许在新设备上登录？',
-      content:
-          '设备：$platform\nIP：$ip\n\n'
-          '确认后该设备将直接登录你的账号。如果不是你本人在操作，请点「取消」。',
+      body: '设备：$platform\nIP：$ip\n\n确认后该设备将直接登录你的账号。如果不是你本人在操作，请点「取消」。',
       confirmText: '允许登录',
     );
     if (!mounted) return;
@@ -195,14 +192,11 @@ class _ScanGivePageState extends State<ScanGivePage> {
     await _controller.start();
   }
 
-  // 打开手动输码页面，成功接单则直接回退首页
+  // 打开手动输码页面，成功接单则直接回退上一页
   Future<void> _openManualInput() async {
     await _controller.stop();
     if (!mounted) return;
-    final success = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const GiveOrderPage()),
-    );
+    final success = await pushFyPage<bool>(context, const GiveOrderPage());
     if (!mounted) return;
     if (success == true) {
       Navigator.pop(context, true);
@@ -213,12 +207,51 @@ class _ScanGivePageState extends State<ScanGivePage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = FyColors.of(context);
     final isTech = context.watch<AuthProvider>().isTechnician;
     final hint = isTech
         ? '对准工单二维码即可接单；对准登录二维码可授权其他设备登录'
         : '对准另一台设备上的登录二维码，即可授权其登录你的账号';
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+
+    Widget actionRow({
+      required bool rescan,
+      required String photoLabel,
+      required String manualLabel,
+    }) => Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      alignment: WrapAlignment.center,
+      children: [
+        if (rescan)
+          FyButton(
+            '重新扫描',
+            kind: FyButtonKind.primary,
+            icon: Icons.refresh,
+            onPressed: _resumeScan,
+          ),
+        FyButton(
+          photoLabel,
+          kind: FyButtonKind.ghost,
+          icon: Icons.photo_outlined,
+          onPressed: _pickImageFromGallery,
+        ),
+        if (isTech)
+          FyButton(
+            manualLabel,
+            kind: FyButtonKind.ghost,
+            icon: Icons.keyboard_outlined,
+            onPressed: _openManualInput,
+          ),
+      ],
+    );
+
+    final tone = _resultMessage == null
+        ? FyTone.info
+        : (_success ? FyTone.ok : FyTone.warn);
+
+    return FyPage(
+      en: 'SCAN',
+      title: widget.title,
       body: Column(
         children: [
           Expanded(
@@ -228,138 +261,82 @@ class _ScanGivePageState extends State<ScanGivePage> {
                   controller: _controller,
                   onDetect: _handleBarcode,
                 ),
+                // 处理中盖一层斜线纹，不放转圈
                 if (_submitting)
                   Container(
                     color: Colors.black38,
                     child: const Center(
-                      child: CircularProgressIndicator(color: Colors.white),
+                      child: SizedBox(width: 220, child: FyProgress()),
                     ),
                   ),
               ],
             ),
           ),
-          SafeArea(
-            top: false,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xl,
-                vertical: AppSpacing.lg,
-              ),
-              color: _success
-                  ? AppTheme.accentColor.withValues(alpha: 0.12)
-                  : (_resultMessage == null
-                        ? Theme.of(context).colorScheme.surfaceContainerHighest
-                              .withValues(alpha: 0.35)
-                        : AppTheme.warningOrange.withValues(alpha: 0.12)),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _resultMessage ?? hint,
-                    textAlign: TextAlign.center,
-                    style: AppText.body.copyWith(
-                      color: _resultMessage == null
-                          ? Theme.of(context).colorScheme.onSurfaceVariant
-                          : null,
-                      fontWeight: _resultMessage == null
-                          ? FontWeight.normal
-                          : FontWeight.bold,
-                    ),
-                  ),
-                  if (_resultMessage == null) ...[
-                    const SizedBox(height: 10),
-                    // 横屏/分屏宽度不足时换行，避免按钮行 RenderFlex 溢出
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 14,
-                      runSpacing: 8,
+          // 结果/提示条：左旗颜色随结果语义
+          Material(
+            color: c.panel,
+            child: SafeArea(
+              top: false,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: c.rule)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        OutlinedButton.icon(
-                          onPressed: _pickImageFromGallery,
-                          icon: const Icon(
-                            Icons.photo_library_outlined,
-                            size: 18,
-                          ),
-                          label: const Text('相册导入'),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.lg,
-                              vertical: AppSpacing.sm,
+                        SizedBox(
+                          width: 14,
+                          child: Text(
+                            '!',
+                            style: FyType.disp(
+                              15,
+                              weight: 700,
+                              color: switch (tone) {
+                                FyTone.ok => c.ok,
+                                FyTone.warn => c.warn,
+                                _ => c.dim,
+                              },
                             ),
                           ),
                         ),
-                        // 手动输码只对转单码有意义，非技术员不展示
-                        if (isTech)
-                          OutlinedButton.icon(
-                            onPressed: _openManualInput,
-                            icon: const Icon(
-                              Icons.keyboard_alt_outlined,
-                              size: 18,
-                            ),
-                            label: const Text('手动输码'),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.lg,
-                                vertical: AppSpacing.sm,
-                              ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _resultMessage ?? hint,
+                            style: FyType.text(
+                              14,
+                              weight: _resultMessage == null ? 400 : 600,
+                              color: _resultMessage == null ? c.dim : c.ink,
+                              height: 1.5,
                             ),
                           ),
+                        ),
                       ],
                     ),
+                    if (_resultMessage == null) ...[
+                      const SizedBox(height: 12),
+                      actionRow(
+                        rescan: false,
+                        photoLabel: '相册导入',
+                        manualLabel: '手动输码',
+                      ),
+                    ],
+                    // 失败后相机已暂停，提供手动重扫、相册重试或手动输码入口
+                    if (!_success && _resultMessage != null) ...[
+                      const SizedBox(height: 12),
+                      actionRow(
+                        rescan: true,
+                        photoLabel: '相册',
+                        manualLabel: '输码',
+                      ),
+                    ],
                   ],
-                  // 失败后相机已暂停，提供手动重扫、相册重试或手动输码入口
-                  if (!_success && _resultMessage != null) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: AppSpacing.sm,
-                      runSpacing: 8,
-                      children: [
-                        ElevatedButton.icon(
-                          onPressed: _resumeScan,
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text('重新扫描'),
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: AppSpacing.sm,
-                            ),
-                          ),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _pickImageFromGallery,
-                          icon: const Icon(
-                            Icons.photo_library_outlined,
-                            size: 18,
-                          ),
-                          label: const Text('相册'),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                              vertical: AppSpacing.sm,
-                            ),
-                          ),
-                        ),
-                        if (isTech)
-                          OutlinedButton.icon(
-                            onPressed: _openManualInput,
-                            icon: const Icon(
-                              Icons.keyboard_alt_outlined,
-                              size: 18,
-                            ),
-                            label: const Text('输码'),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.md,
-                                vertical: AppSpacing.sm,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),

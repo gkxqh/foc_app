@@ -390,13 +390,16 @@ class FyChip extends StatelessWidget {
               side: BorderSide(color: selected ? c.accent : c.rule, width: 2),
             ),
           ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: FyType.text(
-              13,
-              weight: selected ? 600 : 400,
-              color: selected ? c.onAccent : c.ink2,
+          // widthFactor 让芯片按文字收缩：放进拉伸列、Wrap 都不会被撑满整行
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              label,
+              style: FyType.text(
+                13,
+                weight: selected ? 600 : 400,
+                color: selected ? c.onAccent : c.ink2,
+              ),
             ),
           ),
         ),

@@ -8,12 +8,11 @@ import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/update_provider.dart';
 import '../views/auth/login_page.dart';
-import '../views/profile/history_page.dart';
-import '../views/home/scan_give_page.dart';
+import '../views/tickets/tickets_page.dart';
+import '../views/tickets/scan_give_page.dart';
 import '../views/home/tech_id_card_page.dart';
 import '../views/profile/about_page.dart';
 import '../views/profile/app_settings_page.dart';
-import '../views/profile/feedback_page.dart';
 import '../views/profile/settings_page.dart';
 
 /// 我的：身份卡，以及报修、外观、账号、通用四组设置。
@@ -66,7 +65,7 @@ class MePage extends StatelessWidget {
                             first: true,
                             onTap: () => _requireLogin(
                               context,
-                              (_) => const HistoryPage(),
+                              (_) => const TicketsPage(initialSegment: 1),
                             ),
                           ),
                           FyActionRow(
@@ -162,11 +161,6 @@ class MePage extends StatelessWidget {
                             first: true,
                             onTap: () =>
                                 pushFyPage(context, const AppSettingsPage()),
-                          ),
-                          FyActionRow(
-                            '问题反馈',
-                            onTap: () =>
-                                pushFyPage(context, const FeedbackPage()),
                           ),
                           FyActionRow(
                             '关于云上飞扬',

@@ -891,9 +891,12 @@ class FySwitch extends StatelessWidget {
 
 /// 空状态：斜线纹里一句完整的话，有下一步就给一个操作。
 class FyEmpty extends StatelessWidget {
-  const FyEmpty(this.text, {super.key, this.action});
+  const FyEmpty(this.text, {super.key, this.subtitle, this.action});
 
   final String text;
+
+  /// 主文案下面的补充说明。
+  final String? subtitle;
   final Widget? action;
 
   @override
@@ -905,6 +908,8 @@ class FyEmpty extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
           child: Column(
+            // 收缩：放进 Center 这类有界宽松约束里时不撑满整个可用高度
+            mainAxisSize: MainAxisSize.min,
             children: [
               Container(
                 color: c.paper,
@@ -912,15 +917,28 @@ class FyEmpty extends StatelessWidget {
                   horizontal: 10,
                   vertical: 4,
                 ),
-                child: Text(
-                  text,
-                  textAlign: TextAlign.center,
-                  style: FyType.text(
-                    15,
-                    weight: 600,
-                    color: c.ink,
-                    height: 1.4,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      text,
+                      textAlign: TextAlign.center,
+                      style: FyType.text(
+                        15,
+                        weight: 600,
+                        color: c.ink,
+                        height: 1.4,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle!,
+                        textAlign: TextAlign.center,
+                        style: FyType.text(12, color: c.dim, height: 1.4),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               if (action != null) ...[const SizedBox(height: 14), action!],

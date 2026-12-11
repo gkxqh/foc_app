@@ -4,7 +4,7 @@ import 'package:foc_app/models/ticket_model.dart';
 import 'package:foc_app/models/user_model.dart';
 import 'package:foc_app/providers/auth_provider.dart';
 import 'package:foc_app/providers/dev_options_provider.dart';
-import 'package:foc_app/views/home/ticket_detail_view.dart';
+import 'package:foc_app/views/tickets/ticket_detail_page.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -66,6 +66,8 @@ void main() {
     await tester.tap(find.text('复制接单码'));
     await tester.pump();
     expect(find.text('接单码已复制，可发给技术员手动输码'), findsOneWidget);
+    // toast 有 2 秒驻留定时器，测试结束前把它泵完，避免 pending-timer 断言
+    await tester.pump(const Duration(milliseconds: 2600));
   });
 
   testWidgets('普通校区工单不显示接单二维码', (tester) async {

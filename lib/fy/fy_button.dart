@@ -167,21 +167,23 @@ class _FyButtonState extends State<FyButton>
                     child: face(restInk),
                   ),
                 ),
-                // 被擦到的部分文字反色：同一份文字按擦入宽度裁切后叠在上面
-                Positioned.fill(
-                  child: ClipRect(
-                    clipper: FyFractionClipper(t),
-                    child: ExcludeSemantics(
-                      child: Padding(
-                        padding: padding,
-                        child: Center(
-                          widthFactor: widget.expand ? null : 1,
-                          child: face(activeInk),
+                // 被擦到的部分文字反色：同一份文字按擦入宽度裁切后叠在上面。
+                // 静止（t==0）时不构建这份文字：树里只有一份按钮文案
+                if (t > 0)
+                  Positioned.fill(
+                    child: ClipRect(
+                      clipper: FyFractionClipper(t),
+                      child: ExcludeSemantics(
+                        child: Padding(
+                          padding: padding,
+                          child: Center(
+                            widthFactor: widget.expand ? null : 1,
+                            child: face(activeInk),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
                 Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(

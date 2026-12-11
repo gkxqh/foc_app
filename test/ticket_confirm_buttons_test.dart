@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:foc_app/fy/fy.dart';
 import 'package:foc_app/models/ticket_model.dart';
 import 'package:foc_app/models/user_model.dart';
 import 'package:foc_app/providers/auth_provider.dart';
@@ -7,7 +8,7 @@ import 'package:foc_app/providers/config_provider.dart';
 import 'package:foc_app/providers/dev_options_provider.dart';
 import 'package:foc_app/providers/ticket_provider.dart';
 import 'package:foc_app/providers/update_provider.dart';
-import 'package:foc_app/views/home/ticket_detail_view.dart';
+import 'package:foc_app/views/tickets/ticket_detail_page.dart';
 import 'package:provider/provider.dart';
 
 /// 工单双向确认的中间状态按钮冒烟测试：
@@ -83,12 +84,12 @@ void main() {
     await tester.pump();
   }
 
-  bool elevatedButtonEnabled(WidgetTester tester, String label) {
+  bool fyButtonEnabled(WidgetTester tester, String label) {
     final finder = find.ancestor(
       of: find.text(label),
-      matching: find.byType(ElevatedButton),
+      matching: find.byType(FyButton),
     );
-    return tester.widget<ElevatedButton>(finder).onPressed != null;
+    return tester.widget<FyButton>(finder).onPressed != null;
   }
 
   testWidgets('技术员在等待技术员确认时可见可点的「确认维修完成」', (tester) async {
@@ -99,7 +100,7 @@ void main() {
     );
     await scrollToText(tester, '确认维修完成');
     expect(find.text('确认维修完成'), findsOneWidget);
-    expect(elevatedButtonEnabled(tester, '确认维修完成'), isTrue);
+    expect(fyButtonEnabled(tester, '确认维修完成'), isTrue);
     // 回归：凭证上传入口与强制关闭保留，维修中专属按钮不出现
     expect(find.text('上传维修完成凭证图片'), findsOneWidget);
     expect(find.text('请求用户确认完成'), findsNothing);
@@ -115,7 +116,7 @@ void main() {
     );
     await scrollToText(tester, '等待用户确认');
     expect(find.text('等待用户确认'), findsOneWidget);
-    expect(elevatedButtonEnabled(tester, '等待用户确认'), isFalse);
+    expect(fyButtonEnabled(tester, '等待用户确认'), isFalse);
     // 直接结束入口受开发者选项控制，默认（含老版本升级后）关闭
     expect(find.text('无需确认直接结束工单'), findsNothing);
     expect(find.text('请求用户确认完成'), findsNothing);
@@ -158,7 +159,7 @@ void main() {
     );
     await scrollToText(tester, '确认电脑维修完成');
     expect(find.text('确认电脑维修完成'), findsOneWidget);
-    expect(elevatedButtonEnabled(tester, '确认电脑维修完成'), isTrue);
+    expect(fyButtonEnabled(tester, '确认电脑维修完成'), isTrue);
   });
 
   testWidgets('用户在等待技术员确认时仅见灰置「等待技术员确认」', (tester) async {
@@ -169,7 +170,7 @@ void main() {
     );
     await scrollToText(tester, '等待技术员确认');
     expect(find.text('等待技术员确认'), findsOneWidget);
-    expect(elevatedButtonEnabled(tester, '等待技术员确认'), isFalse);
+    expect(fyButtonEnabled(tester, '等待技术员确认'), isFalse);
     expect(find.text('确认电脑维修完成'), findsNothing);
   });
 
@@ -182,6 +183,6 @@ void main() {
     await pumpDetail(tester, ticketWithStatus('Repairing'), role: 'user');
     await scrollToText(tester, '确认电脑维修完成');
     expect(find.text('确认电脑维修完成'), findsOneWidget);
-    expect(elevatedButtonEnabled(tester, '确认电脑维修完成'), isTrue);
+    expect(fyButtonEnabled(tester, '确认电脑维修完成'), isTrue);
   });
 }

@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../views/activity/activity_page.dart';
-import '../views/home/home_page.dart';
+import '../views/tickets/tickets_page.dart';
 import '../views/overhaul/overhaul_home_page.dart';
 import '../views/toolbox/toolbox_page.dart';
 
@@ -39,7 +39,7 @@ List<FyService> fyServices() => [
     en: 'REPAIR & TICKETS',
     zh: '报修与工单',
     subtitle: '发起报修、查看进度、技术员接单',
-    open: (context) => const HomePage(),
+    open: (context) => const TicketsPage(),
   ),
   FyService(
     en: 'OVERHAUL',

@@ -9,9 +9,9 @@ import '../models/ticket_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/ticket_provider.dart';
 import '../views/auth/login_page.dart';
-import '../views/home/repair_terms_page.dart';
-import '../views/home/scan_give_page.dart';
-import '../views/home/ticket_detail_page.dart';
+import '../views/tickets/repair_terms_page.dart';
+import '../views/tickets/scan_give_page.dart';
+import '../views/tickets/ticket_detail_page.dart';
 
 /// 桌面小组件点击 → App 内页面路由。
 ///

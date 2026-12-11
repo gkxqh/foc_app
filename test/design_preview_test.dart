@@ -28,12 +28,16 @@ import 'package:foc_app/providers/update_provider.dart';
 import 'package:foc_app/shell/home_shell.dart';
 import 'package:foc_app/views/activity/activity_page.dart';
 import 'package:foc_app/views/auth/login_page.dart';
-import 'package:foc_app/views/home/home_page.dart';
-import 'package:foc_app/views/home/repair_terms_page.dart';
-import 'package:foc_app/views/home/ticket_detail_page.dart';
 import 'package:foc_app/views/profile/about_page.dart';
-import 'package:foc_app/views/profile/history_page.dart';
 import 'package:foc_app/views/profile/settings_page.dart';
+import 'package:foc_app/views/tickets/repair_terms_page.dart';
+import 'package:foc_app/views/tickets/tickets_page.dart';
+import 'package:foc_app/views/tickets/ticket_detail_page.dart';
+import 'package:foc_app/views/tickets/announcement_page.dart';
+import 'package:foc_app/views/tickets/annual_summary_page.dart';
+import 'package:foc_app/views/tickets/give_order_page.dart';
+import 'package:foc_app/views/tickets/submit_ticket_page.dart';
+import 'package:foc_app/views/tickets/claim_plaza_page.dart';
 import 'package:foc_app/views/toolbox/toolbox_page.dart';
 
 void main() {
@@ -85,7 +89,9 @@ void main() {
             : null,
       );
 
-    final directory = Directory('${Directory.current.path}/build/design_preview');
+    final directory = Directory(
+      '${Directory.current.path}/build/design_preview',
+    );
     if (!directory.existsSync()) directory.createSync(recursive: true);
 
     await tester.pumpWidget(
@@ -93,7 +99,9 @@ void main() {
         providers: [
           ChangeNotifierProvider<AuthProvider>.value(value: auth),
           ChangeNotifierProvider<ThemeProvider>.value(value: theme),
-          ChangeNotifierProvider<ConfigProvider>(create: (_) => ConfigProvider()),
+          ChangeNotifierProvider<ConfigProvider>(
+            create: (_) => ConfigProvider(),
+          ),
           ChangeNotifierProvider<TicketProvider>(create: (_) => _Tickets()),
           ChangeNotifierProvider<PlazaProvider>(create: (_) => _Plaza()),
           ChangeNotifierProvider<OverhaulProvider>(
@@ -116,10 +124,11 @@ void main() {
             color: FyColors.of(context).paper,
             child: FyGround(child: child!),
           ),
-          home: page ??
-              (login
-                  ? const LoginPage()
-                  : HomeShell(initialIndex: tab)),
+          // 直接注入的页面（旧页面/新 hub）外面包一层 Scaffold：
+          // 它们本身不是 Scaffold，需要 Material 祖先提供默认文字样式
+          home: page != null
+              ? Scaffold(body: page)
+              : (login ? const LoginPage() : HomeShell(initialIndex: tab)),
         ),
       ),
     );
@@ -130,9 +139,7 @@ void main() {
 
     await expectLater(
       find.byType(MaterialApp),
-      matchesGoldenFile(
-        Uri.file('${directory.path}/$name.png'),
-      ),
+      matchesGoldenFile(Uri.file('${directory.path}/$name.png')),
     );
   }
 
@@ -225,11 +232,20 @@ void main() {
   }, skip: skip);
   // 还没迁到设计系统的页面：靠主题层改写撑着，不能被弄坏
   final legacy = <String, WidgetBuilder>{
-    'home': (_) => const HomePage(),
+    'home': (_) => const TicketsPage(),
     'ticket_detail': (_) => TicketDetailPage(ticket: _tickets().first),
+    'ticket_detail_conf': (_) => TicketDetailPage(
+      ticket: _tickets().firstWhere((t) => t.repairStatus == 'UserConfirming'),
+    ),
     'repair_terms': (_) => const RepairTermsPage(),
+    'plaza': (_) => const ClaimPlazaPage(),
+    'submit': (_) => const SubmitTicketPage(),
+    'give_order': (_) => const GiveOrderPage(transcodeToShare: '3412483920'),
+    'annual': (_) => const AnnualSummaryPage(),
+    'announcement': (_) =>
+        const AnnouncementPage(body: '**【最新公告】**\n\n12 月 20 日江安校区集中维修，欢迎带机前来。'),
     'settings': (_) => const SettingsPage(),
-    'history': (_) => const HistoryPage(),
+    'history': (_) => const TicketsPage(initialSegment: 1),
     'toolbox': (_) => const ToolboxPage(),
     'activity': (_) => const ActivityPage(),
     'about': (_) => const AboutPage(),
@@ -384,12 +400,28 @@ class _Tickets extends TicketProvider {
       _data.where((t) => t.isFinished).toList();
 
   @override
-  Future<void> fetchTickets({required String role, required String uid}) async {}
+  Future<void> fetchTickets({
+    required String role,
+    required String uid,
+  }) async {}
 }
 
 class _Plaza extends PlazaProvider {
+  final _data = _tickets().sublist(0, 2);
+
   @override
-  List<TicketModel> get tickets => _tickets().sublist(0, 2);
+  List<TicketModel> get tickets => _data;
+
+  // 基类从自己的私有字段推算这张表，得一并覆写
+  @override
+  List<TicketModel> get visibleTickets => PlazaFilters.applyFilters(
+    _data,
+    campus: campusFilter,
+    brands: brandFilters,
+    devices: deviceFilters,
+    faults: faultFilters,
+    keyword: keyword,
+  ).toList();
 
   @override
   Future<void> fetchPlaza() async {}
@@ -435,8 +467,9 @@ Future<void> _loadFonts() async {
     '$flutterRoot/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
   );
   if (flutterRoot != null && icons.existsSync()) {
-    await (FontLoader('MaterialIcons')
-          ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync()))))
+    await (FontLoader(
+          'MaterialIcons',
+        )..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync()))))
         .load();
   }
 
