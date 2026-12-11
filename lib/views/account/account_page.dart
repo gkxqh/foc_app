@@ -1,0 +1,561 @@
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+
+import '../../fy/fy.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/account_center_service.dart';
+import '../auth/login_page.dart';
+
+/// 账号与安全：飞扬账号的原生内嵌页。
+///
+/// 资料编辑、头像、邮箱绑定、通行密钥管理、登录设备管理都在这里完成，
+/// 不再跳转 account.feiyang.ac.cn 网页；App 登录 token 经服务端 Bearer
+/// 通道映射到飞扬身份。本机仍是旧版手机号 token 且未关联身份时，服务端
+/// 返回 401，页面转为「升级飞扬账号」引导。
+class AccountPage extends StatefulWidget {
+  const AccountPage({super.key});
+
+  @override
+  State<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends State<AccountPage> {
+  Map<String, dynamic>? _identity;
+  int _passkeyCount = 0;
+  bool _loading = true;
+  bool _linked = true; // false = 未关联飞扬身份（401）
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final auth = context.read<AuthProvider>();
+    AccountCenterService.instance.updateToken(auth.authToken);
+    final res = await AccountCenterService.instance.summary();
+    if (!mounted) return;
+    final unauthorized = res['status'] == 'unauthorized' || res['success'] != true;
+    if (unauthorized && auth.isJwtAccount == false) {
+      // legacy token 未关联身份：升级引导态
+      setState(() {
+        _loading = false;
+        _linked = false;
+        _error = res['message']?.toString();
+      });
+      return;
+    }
+      setState(() {
+        _loading = false;
+        _linked = res['success'] == true;
+        if (res['success'] == true) {
+          _identity = res['identity'] as Map<String, dynamic>?;
+          _passkeyCount = (res['passkey_count'] as num?)?.toInt() ?? 0;
+          _error = null;
+        } else {
+          _error = res['message']?.toString() ?? '加载失败';
+        }
+      });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FyPage(
+      en: 'ACCOUNT CENTER',
+      title: '账号与安全',
+      body: _loading
+          ? const FyBody(children: [FySkeleton(height: 120), SizedBox(height: 14), FySkeleton(height: 220)])
+          : !_linked
+          ? _upgradeBody()
+          : FyBody(onRefresh: _reload, children: _body()),
+    );
+  }
+
+  /// 未关联飞扬身份：升级引导。
+  Widget _upgradeBody() {
+    return FyBody(
+      maxWidth: 720,
+      children: [
+        const SizedBox(height: 24),
+        FyEmpty(
+          '本机账号还未关联飞扬账号。',
+          subtitle: '飞扬账号是飞扬全部线上服务的统一身份。'
+              '退出后用同一手机号重新登录即可升级，工单与维修记录不受影响。',
+          action: FyButton(
+            '重新登录升级',
+            icon: Icons.login,
+            onPressed: () => pushFyPage(context, const LoginPage()),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 14),
+          FyNotice(_error!, tone: FyTone.warn),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _body() {
+    final c = FyColors.of(context);
+    final id = _identity ?? const {};
+    final nickname = (id['nickname'] as String?) ?? '';
+    final campus = (id['campus'] as String?) ?? '';
+    final email = id['email'] as String?;
+    final phoneMasked = (id['phone_masked'] as String?) ?? '';
+    final avatarUrl = id['avatar_url'] as String?;
+    final role = (id['role'] as String?) ?? 'user';
+    final memberSince = (id['member_since'] as String?) ?? '';
+    final roleCn = switch (role) {
+      'technician' => '技术员',
+      'admin' => '管理员',
+      _ => '普通用户',
+    };
+
+    return [
+      // 身份卡
+      FyPanel(
+        cut: true,
+        accentEdge: true,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            FyAvatar(
+              size: 60,
+              square: true,
+              logoFallback: true,
+              fallback: nickname.isEmpty ? '飞' : nickname,
+              image: (avatarUrl != null && avatarUrl.isNotEmpty)
+                  ? NetworkImage(avatarUrl)
+                  : null,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nickname.isEmpty ? '未设置昵称' : nickname,
+                    style: FyType.disp(19, weight: 700, color: c.ink, height: 1.2),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      FyTag(
+                        roleCn,
+                        tone: role == 'user' ? FyTone.neutral : FyTone.accent,
+                      ),
+                      if (campus.isNotEmpty) FyTag(campus),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  FyMono(
+                    '${phoneMasked.isEmpty ? '未绑定手机号' : phoneMasked}'
+                    '${memberSince.isEmpty ? '' : ' · $memberSince 加入'}',
+                    size: 11,
+                    color: c.dim,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 24),
+
+      // 资料
+      FySection(
+        en: 'PROFILE',
+        cn: '资料',
+        first: true,
+        children: [
+          FyActionRow(
+            '昵称 / 校区 / 学号',
+            meta: '修改个人资料',
+            first: true,
+            onTap: _editProfile,
+          ),
+          FyActionRow(
+            '更换头像',
+            meta: avatarUrl == null ? '未设置' : '已设置',
+            onTap: _changeAvatar,
+          ),
+        ],
+      ),
+
+      // 邮箱
+      FySection(
+        en: 'EMAIL',
+        cn: '邮箱',
+        children: [
+          FyActionRow(
+            email == null ? '绑定邮箱' : '已绑定邮箱',
+            meta: email ?? '用于接收维修通知与服务邮件',
+            first: true,
+            onTap: email == null ? _bindEmail : null,
+          ),
+        ],
+      ),
+
+      // 通行密钥
+      FySection(
+        en: 'PASSKEYS',
+        cn: '通行密钥',
+        children: [
+          FyActionRow(
+            '通行密钥',
+            meta: _passkeyCount > 0 ? '已注册 $_passkeyCount 把 · 点按管理' : '未注册 · 点按管理',
+            first: true,
+            onTap: _managePasskeys,
+          ),
+        ],
+      ),
+
+      // 登录设备
+      FySection(
+        en: 'DEVICES',
+        cn: '登录设备',
+        children: [
+          FyActionRow(
+            '登录设备管理',
+            meta: '查看与下线已登录的设备',
+            first: true,
+            onTap: _manageDevices,
+          ),
+        ],
+      ),
+
+      const SizedBox(height: 24),
+      Center(
+        child: FyMono('// FEIYANG UNIFIED ACCOUNT · account.feiyang.ac.cn', color: c.dim),
+      ),
+    ];
+  }
+
+  // ─────────────── 资料编辑 ───────────────
+
+  Future<void> _editProfile() async {
+    final id = _identity ?? const {};
+    final nickCtrl = TextEditingController(text: (id['nickname'] as String?) ?? '');
+    final campusCtrl = TextEditingController(text: (id['campus'] as String?) ?? '');
+    final studentCtrl = TextEditingController(text: (id['student_no'] as String?) ?? '');
+    await showFySheet<void>(
+      context,
+      en: 'PROFILE',
+      title: '修改资料',
+      children: [
+        FyField(controller: nickCtrl, label: '昵称', hint: '1-64 字'),
+        const SizedBox(height: 12),
+        FyField(controller: campusCtrl, label: '校区', hint: '江安 / 望江 / 华西'),
+        const SizedBox(height: 12),
+        FyField(controller: studentCtrl, label: '学号', hint: '选填'),
+        const SizedBox(height: 18),
+        FyButton(
+          '保存',
+          large: true,
+          expand: true,
+          onPressed: () async {
+            final navigator = Navigator.of(context);
+            final res = await AccountCenterService.instance.updateProfile(<String, dynamic>{
+              'nickname': nickCtrl.text.trim(),
+              'campus': campusCtrl.text.trim(),
+              'student_no': studentCtrl.text.trim(),
+            });
+            if (!mounted) return;
+            navigator.pop();
+            if (res['success'] == true) {
+              showFyToast(context, '资料已更新', tone: FyTone.ok);
+              _reload();
+            } else {
+              showFyToast(
+                context,
+                (res['message'] ?? '保存失败').toString(),
+                tone: FyTone.danger,
+              );
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _changeAvatar() async {
+    final picker = ImagePicker();
+    final file = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1200,
+      imageQuality: 90,
+    );
+    if (file == null || !mounted) return;
+    showFyToast(context, '正在上传头像…');
+    final res = await AccountCenterService.instance.uploadAvatar(file.path);
+    if (!mounted) return;
+    if (res['success'] == true) {
+      showFyToast(context, '头像已更新', tone: FyTone.ok);
+      _reload();
+    } else {
+      showFyToast(
+        context,
+        (res['message'] ?? '上传失败').toString(),
+        tone: FyTone.danger,
+      );
+    }
+  }
+
+  // ─────────────── 邮箱绑定 ───────────────
+
+  Future<void> _bindEmail() async {
+    final emailCtrl = TextEditingController();
+    final codeCtrl = TextEditingController();
+    var sent = false;
+    var sending = false;
+    await showFySheet<void>(
+      context,
+      en: 'EMAIL',
+      title: '绑定邮箱',
+      children: [
+        StatefulBuilder(
+          builder: (context, setSheetState) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FyField(
+                controller: emailCtrl,
+                label: '邮箱',
+                hint: '用于接收验证码与服务邮件',
+                keyboardType: TextInputType.emailAddress,
+                onChanged: (_) => setSheetState(() {}),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FyField(
+                      controller: codeCtrl,
+                      label: '验证码',
+                      hint: '6 位数字',
+                      keyboardType: TextInputType.number,
+                      enabled: sent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FyButton(
+                    sending ? '发送中…' : '发送验证码',
+                    kind: FyButtonKind.ghost,
+                    onPressed: emailCtrl.text.contains('@') && !sending
+                        ? () async {
+                            setSheetState(() => sending = true);
+                            final res = await AccountCenterService.instance
+                                .emailSend(emailCtrl.text.trim());
+                            if (!context.mounted) return;
+                            setSheetState(() => sending = false);
+                            if (res['success'] == true) {
+                              setSheetState(() => sent = true);
+                              showFyToast(context, '验证码已发送，请查收邮箱', tone: FyTone.ok);
+                            } else {
+                              showFyToast(
+                                context,
+                                (res['message'] ?? '发送失败').toString(),
+                                tone: FyTone.danger,
+                              );
+                            }
+                          }
+                        : null,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              FyButton(
+                '绑定',
+                large: true,
+                expand: true,
+                onPressed: sent && codeCtrl.text.trim().length == 6
+                    ? () async {
+                        final res = await AccountCenterService.instance.emailBind(
+                          emailCtrl.text.trim(),
+                          codeCtrl.text.trim(),
+                        );
+                        if (!context.mounted) return;
+                        if (res['success'] == true) {
+                          Navigator.pop(context);
+                          showFyToast(context, '邮箱已绑定', tone: FyTone.ok);
+                          _reload();
+                        } else {
+                          showFyToast(
+                            context,
+                            (res['message'] ?? '绑定失败').toString(),
+                            tone: FyTone.danger,
+                          );
+                        }
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ─────────────── 通行密钥 ───────────────
+
+  Future<void> _managePasskeys() async {
+    showFyToast(context, '正在读取通行密钥…');
+    final res = await AccountCenterService.instance.passkeys();
+    if (!mounted) return;
+    if (res['success'] != true) {
+      showFyToast(context, (res['message'] ?? '读取失败').toString(), tone: FyTone.danger);
+      return;
+    }
+    final list = (res['passkeys'] as List?) ?? const [];
+    await showFySheet<void>(
+      context,
+      en: 'PASSKEYS',
+      title: '通行密钥',
+      children: [
+        if (list.isEmpty)
+          const FyEmpty('还没有注册通行密钥。', subtitle: '新增通行密钥请到 account.feiyang.ac.cn 网页端完成')
+        else
+          FyPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Column(
+              children: [
+                for (var i = 0; i < list.length; i++)
+                  _passkeyRow(list[i], first: i == 0),
+              ],
+            ),
+          ),
+        if (list.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          FyNotice('新增通行密钥需要平台安全验证，请到 account.feiyang.ac.cn 网页端完成。', tone: FyTone.neutral),
+        ],
+      ],
+    );
+  }
+
+  Widget _passkeyRow(Map<String, dynamic> pk, {required bool first}) {
+    final name = (pk['name'] as String?) ?? '通行密钥';
+    final lastUsed = (pk['last_used_at'] as String?) ?? '';
+    final id = (pk['id'] as num).toInt();
+    return FyActionRow(
+      name,
+      meta: lastUsed.isEmpty ? null : '最近使用 $lastUsed',
+      first: first,
+      onTap: () async {
+        final ok = await showFyConfirm(
+          context,
+          en: 'DELETE',
+          title: '删除通行密钥',
+          body: '删除「$name」后，用这把密钥的设备将无法登录飞扬账号。',
+          confirmText: '删除',
+          danger: true,
+        );
+        if (!ok || !mounted) return;
+        final res = await AccountCenterService.instance.passkeyDelete(id);
+        if (!mounted) return;
+        if (res['success'] == true) {
+          Navigator.pop(context);
+          showFyToast(context, '已删除', tone: FyTone.ok);
+          _reload();
+        } else {
+          showFyToast(context, (res['message'] ?? '删除失败').toString(), tone: FyTone.danger);
+        }
+      },
+    );
+  }
+
+  // ─────────────── 登录设备 ───────────────
+
+  Future<void> _manageDevices() async {
+    showFyToast(context, '正在读取设备列表…');
+    final res = await AccountCenterService.instance.sessions();
+    if (!mounted) return;
+    if (res['success'] != true) {
+      showFyToast(context, (res['message'] ?? '读取失败').toString(), tone: FyTone.danger);
+      return;
+    }
+    final list = (res['sessions'] as List?) ?? const [];
+    await showFySheet<void>(
+      context,
+      en: 'DEVICES',
+      title: '登录设备',
+      children: [
+        if (list.isEmpty)
+          const FyEmpty('没有其他登录设备。')
+        else ...[
+          FyPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Column(
+              children: [
+                for (var i = 0; i < list.length; i++)
+                  FyActionRow(
+                    (list[i]['device'] as String?) ?? '未知设备',
+                    meta:
+                        '${list[i]['current'] == true ? '当前设备 · ' : ''}'
+                        '${(list[i]['auth'] as String?) ?? ''} · ${(list[i]['ip'] as String?) ?? ''} · '
+                        '最近活跃 ${(list[i]['last_used'] as String?) ?? ''}',
+                    danger: list[i]['current'] != true,
+                    first: i == 0,
+                    onTap: list[i]['current'] == true
+                        ? null
+                        : () => _revokeDevice((list[i]['id'] as String?) ?? ''),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          FyButton(
+            '下线全部设备',
+            kind: FyButtonKind.danger,
+            expand: true,
+            onPressed: _revokeAllDevices,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _revokeDevice(String id) async {
+    if (id.isEmpty) return;
+    final ok = await showFyConfirm(
+      context,
+      en: 'SIGN OUT DEVICE',
+      title: '下线设备',
+      body: '该设备将退出飞扬账号，需要重新登录。',
+      confirmText: '下线',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    final res = await AccountCenterService.instance.sessionRevoke(id);
+    if (!mounted) return;
+    if (res['success'] == true) {
+      Navigator.pop(context);
+      showFyToast(context, '设备已下线', tone: FyTone.ok);
+    } else {
+      showFyToast(context, (res['message'] ?? '操作失败').toString(), tone: FyTone.danger);
+    }
+  }
+
+  Future<void> _revokeAllDevices() async {
+    final ok = await showFyConfirm(
+      context,
+      en: 'SIGN OUT ALL',
+      title: '下线全部设备',
+      body: '所有已登录设备（包括本机的网页会话）都会退出飞扬账号，需要重新登录。',
+      confirmText: '全部下线',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    final res = await AccountCenterService.instance.sessionsRevokeAll();
+    if (!mounted) return;
+    if (res['success'] == true) {
+      Navigator.pop(context);
+      showFyToast(context, '已下线全部设备', tone: FyTone.ok);
+    } else {
+      showFyToast(context, (res['message'] ?? '操作失败').toString(), tone: FyTone.danger);
+    }
+  }
+}

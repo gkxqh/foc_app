@@ -2,11 +2,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_theme.dart';
+import '../../../fy/fy.dart';
 import '../../../services/overhaul_api_service.dart';
 
 /// 鉴权留证缩略图：经会话 Cookie 拉取 evidence.view 字节后内存渲染。
 /// 加载失败/视频文件显示占位标签，不打断详情浏览。
+/// fy 风格：直角细线框，加载中铺斜线纹（不用转圈）。
 class OverhaulEvidenceThumb extends StatefulWidget {
   const OverhaulEvidenceThumb({
     super.key,
@@ -40,7 +41,9 @@ class _OverhaulEvidenceThumbState extends State<OverhaulEvidenceThumb> {
       if (mounted) setState(() => _loading = false);
       return;
     }
-    final res = await OverhaulApiService().fetchEvidenceBytes(widget.evidenceId);
+    final res = await OverhaulApiService().fetchEvidenceBytes(
+      widget.evidenceId,
+    );
     if (!mounted) return;
     setState(() {
       _bytes =
@@ -51,19 +54,13 @@ class _OverhaulEvidenceThumbState extends State<OverhaulEvidenceThumb> {
 
   @override
   Widget build(BuildContext context) {
+    final c = FyColors.of(context);
     Widget child;
     if (_loading) {
-      child = Container(
+      child = SizedBox(
         width: widget.size,
         height: widget.size,
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: const Center(
-          child: SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
+        child: const FySkeleton(),
       );
     } else if (_bytes != null) {
       child = Image.memory(
@@ -77,7 +74,7 @@ class _OverhaulEvidenceThumbState extends State<OverhaulEvidenceThumb> {
       child = Container(
         width: widget.size,
         height: widget.size,
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        color: c.panel,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -86,22 +83,19 @@ class _OverhaulEvidenceThumbState extends State<OverhaulEvidenceThumb> {
                   ? Icons.videocam_rounded
                   : Icons.image_not_supported_outlined,
               size: 24,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: c.gray,
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              widget.isVideo ? '视频' : '加载失败',
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
+            const SizedBox(height: 4),
+            FyMono(widget.isVideo ? '视频' : '加载失败', size: 10, color: c.gray),
           ],
         ),
       );
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.thumb),
+    // 直角细线框：留证是资料不是按钮，不切角
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: c.rule, width: Fy.hairline),
+      ),
       child: child,
     );
   }

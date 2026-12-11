@@ -5,14 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/constants/overhaul_constants.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../fy/fy.dart';
 import '../../../models/overhaul/overhaul_directory.dart';
 import '../../../models/overhaul/overhaul_order.dart';
 import '../../../services/overhaul_api_service.dart';
-import '../../common/app_snackbar.dart';
-import '../../common/empty_state.dart';
 import '../widgets/evidence_upload_tile.dart';
-import '../widgets/overhaul_status_pill.dart';
+import '../widgets/overhaul_fy_kit.dart';
 
 /// 6 号位技术员取机位：待分配队列 → 分配/转单给技术员（含技术员搜索），
 /// 或生成领取二维码供技术员扫码自领；支持派单留证上传。
@@ -116,33 +114,29 @@ class _DispatchPageState extends State<DispatchPage> {
   }
 
   Future<void> _openAssign(OverhaulOrder order) async {
-    final technician = await showModalBottomSheet<OverhaulTechnician>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => DraggableScrollableSheet(
-        initialChildSize: 0.75,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        expand: false,
-        builder: (context, scrollController) => _TechnicianPickerSheet(
+    final technician = await showFySheet<OverhaulTechnician>(
+      context,
+      en: 'TECHNICIANS',
+      title: order.isWaitingAssignment ? '分配技术员' : '转单 · ${order.orderNo}',
+      children: [
+        _TechnicianPicker(
           technicians: _technicians,
           currentTechId: order.technicianId,
-          scrollController: scrollController,
         ),
-      ),
+      ],
     );
     if (technician == null) return;
     final res = await _api.assignOrder(order.id, technician.id);
     if (!mounted) return;
     if (res.success) {
-      showAppSnackBar(
+      showFyToast(
         context,
         '${order.orderNo} 已${order.status == OverhaulConstants.statusWaitingAssignment ? '分配' : '转单'}给 ${technician.displayName}',
-        type: SnackBarType.success,
+        tone: FyTone.ok,
       );
       _load();
     } else {
-      showAppSnackBar(context, res.message ?? '操作失败', type: SnackBarType.error);
+      showFyToast(context, res.message ?? '操作失败', tone: FyTone.danger);
     }
   }
 
@@ -151,79 +145,75 @@ class _DispatchPageState extends State<DispatchPage> {
     if (!mounted) return;
     final url = res.data?['url']?.toString() ?? '';
     if (!res.success || url.isEmpty) {
-      showAppSnackBar(context, res.message ?? '生成领取链接失败',
-          type: SnackBarType.error);
+      showFyToast(context, res.message ?? '生成领取链接失败', tone: FyTone.danger);
       return;
     }
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('${order.orderNo} 领取二维码'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+    await showFySheet<void>(
+      context,
+      en: 'CLAIM QR',
+      title: '${order.orderNo} 领取二维码',
+      children: [
+        // 二维码是资料展示区：直角细线框白底，不切角
+        Center(
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: FyColors.of(context).rule),
+            ),
+            child: QrImageView(
+              data: url,
+              size: 220,
+              backgroundColor: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Center(
+          child: FyMono('技术员扫码即可领取本工单（6 号位出示）', size: 11),
+        ),
+        const SizedBox(height: 16),
+        Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
-              child: QrImageView(
-                data: url,
-                size: 220,
-                backgroundColor: Colors.white,
+            Expanded(
+              child: FyButton(
+                '复制链接',
+                kind: FyButtonKind.ghost,
+                expand: true,
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: url));
+                  showFyToast(context, '领取链接已复制', tone: FyTone.ok);
+                },
               ),
             ),
-            SizedBox(height: AppSpacing.sm),
-            Text(
-              '技术员扫码即可领取本工单（6 号位出示）',
-              style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FyButton(
+                '关闭',
+                kind: FyButtonKind.ghost,
+                expand: true,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: url));
-              showAppSnackBar(dialogContext, '领取链接已复制',
-                  type: SnackBarType.success);
-            },
-            child: const Text('复制链接'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
   Future<void> _uploadDispatchEvidence(OverhaulOrder order) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: AppSpacing.lg,
-          right: AppSpacing.lg,
-          top: AppSpacing.lg,
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.lg,
+    await showFySheet<void>(
+      context,
+      en: 'EVIDENCE',
+      title: '派单留证 · ${order.orderNo}',
+      children: [
+        EvidenceUploadTile(
+          orderId: order.id,
+          node: OverhaulConstants.nodeDispatch,
+          maxImages: 4,
+          onUploaded: _load,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('派单留证 · ${order.orderNo}', style: AppText.title),
-            const SizedBox(height: AppSpacing.md),
-            EvidenceUploadTile(
-              orderId: order.id,
-              node: OverhaulConstants.nodeDispatch,
-              maxImages: 4,
-              onUploaded: _load,
-            ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 
@@ -234,118 +224,116 @@ class _DispatchPageState extends State<DispatchPage> {
       (OverhaulConstants.statusAssigned, '已分配'),
       (OverhaulConstants.statusRepairing, '维修中'),
     ];
+    final activeIndex = tabs.indexWhere((t) => t.$1 == _activeStatus);
     final filtered = _filtered;
+    final c = FyColors.of(context);
 
-    // 嵌入值班工作台:不带 Scaffold/AppBar,顶栏由工作台统一提供
-    return Column(
-      children: [
+    return FyPage(
+      en: 'DISPATCH',
+      title: '技术员取机 · 6 号位',
+      body: Column(
+        children: [
           if (_loadError != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.sm,
-                AppSpacing.lg,
-                0,
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: AppTheme.errorRed.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.wifi_off_rounded,
-                      size: 16,
-                      color: AppTheme.errorRed,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        '$_loadError（部分队列可能不完整，点击刷新重试）',
-                        style: AppText.captionSm.copyWith(
-                          color: AppTheme.errorRed,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => _load(),
-                      child: const Text('刷新'),
-                    ),
-                  ],
-                ),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: FyNotice(
+                '$_loadError（部分队列可能不完整，点击刷新重试）',
+                tone: FyTone.danger,
+                onTap: () => _load(),
+                actionLabel: '刷新',
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              0,
-            ),
-            child: TextField(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: FySearchField(
               controller: _searchController,
+              hint: '搜索编号、姓名、手机号、设备、故障',
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                hintText: '搜索编号、姓名、手机号、设备、故障',
-                prefixIcon: Icon(Icons.search_rounded),
-              ),
             ),
           ),
-          // 状态分段
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Row(
-              children: tabs
-                  .map(
-                    (tab) => Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          left: tab == tabs.first ? 0 : AppSpacing.xs / 2,
-                          right: tab == tabs.last ? 0 : AppSpacing.xs / 2,
-                        ),
-                        child: _StatusTab(
-                          label: tab.$2,
-                          selected: _activeStatus == tab.$1,
-                          onTap: () => setState(() => _activeStatus = tab.$1),
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: FySegmented(
+              options: [for (final t in tabs) t.$2],
+              current: activeIndex < 0 ? 0 : activeIndex,
+              onChanged: (i) =>
+                  setState(() => _activeStatus = tabs[i].$1),
             ),
           ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _load,
+              color: c.accent,
+              backgroundColor: c.panel,
               child: _loading && _orders.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        for (var i = 0; i < 5; i++)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: FySkeleton(height: 72),
+                          ),
+                      ],
+                    )
                   : filtered.isEmpty
                       ? ListView(
-                          children: const [
-                            EmptyState(
-                              icon: Icons.outbox_rounded,
-                              title: '暂无任务',
-                              subtitle: '下拉刷新或切换状态查看',
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: FyEmpty(
+                                '暂无任务',
+                                subtitle: '下拉刷新或切换状态查看',
+                              ),
                             ),
                           ],
                         )
                       : ListView(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                          ),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                           children: filtered
                               .map(
-                                (order) => _DispatchOrderCard(
+                                (order) => FyOverhaulOrderCard(
                                   order: order,
-                                  onAssign: () => _openAssign(order),
-                                  onQr: order.isWaitingAssignment
-                                      ? () => _showClaimQr(order)
-                                      : null,
-                                  onEvidence: order.isWaitingAssignment
-                                      ? () => _uploadDispatchEvidence(order)
-                                      : null,
+                                  onTap: () => _openAssign(order),
+                                  trailing: [
+                                    Expanded(
+                                      child: FyButton(
+                                        order.isWaitingAssignment
+                                            ? '分配技术员'
+                                            : '转单',
+                                        kind: FyButtonKind.ghost,
+                                        expand: true,
+                                        onPressed: () => _openAssign(order),
+                                      ),
+                                    ),
+                                    if (order.isWaitingAssignment) ...[
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: FyButton(
+                                          '二维码',
+                                          kind: FyButtonKind.ghost,
+                                          expand: true,
+                                          onPressed: () =>
+                                              _showClaimQr(order),
+                                        ),
+                                      ),
+                                    ],
+                                    if (order.isWaitingAssignment) ...[
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: FyButton(
+                                          '派单留证${order.evidenceCount(OverhaulConstants.nodeDispatch) > 0 ? ' · 已存${order.evidenceCount(OverhaulConstants.nodeDispatch)}' : ''}',
+                                          kind: FyButtonKind.ghost,
+                                          expand: true,
+                                          onPressed: () =>
+                                              _uploadDispatchEvidence(order),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               )
                               .toList(),
@@ -353,173 +341,31 @@ class _DispatchPageState extends State<DispatchPage> {
             ),
           ),
         ],
-    );
-  }
-}
-
-class _StatusTab extends StatelessWidget {
-  const _StatusTab({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppTheme.primaryBlue.withValues(alpha: 0.14)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(
-            color: selected
-                ? AppTheme.primaryBlue.withValues(alpha: 0.4)
-                : Colors.transparent,
-          ),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: AppText.captionSm.copyWith(
-              fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-              color: selected ? AppTheme.primaryBlue : Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
       ),
     );
   }
 }
 
-class _DispatchOrderCard extends StatelessWidget {
-  const _DispatchOrderCard({
-    required this.order,
-    required this.onAssign,
-    this.onQr,
-    this.onEvidence,
-  });
-
-  final OverhaulOrder order;
-  final VoidCallback onAssign;
-  final VoidCallback? onQr;
-  final VoidCallback? onEvidence;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(order.orderNo, style: AppText.title),
-                  SizedBox(width: AppSpacing.sm),
-                  OverhaulStatusPill(status: order.status, small: true),
-                  const Spacer(),
-                  Text(
-                    '${order.stationNo}号位',
-                    style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                order.deviceLine,
-                style: AppText.body,
-              ),
-              Text(
-                order.ownerLine,
-                style: AppText.caption.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              if (order.problemDescription.isNotEmpty)
-                Text(
-                  order.problemDescription,
-                  style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              if (order.technicianName.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(
-                    '当前：${order.technicianName}',
-                    style: AppText.captionSm.copyWith(
-                      color: AppTheme.primaryBlue,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: onAssign,
-                      child: Text(
-                        order.isWaitingAssignment ? '分配技术员' : '转单',
-                      ),
-                    ),
-                  ),
-                  if (onQr != null) ...[
-                    const SizedBox(width: AppSpacing.sm),
-                    OutlinedButton(
-                      onPressed: onQr,
-                      child: const Text('二维码'),
-                    ),
-                  ],
-                  if (onEvidence != null) ...[
-                    const SizedBox(width: AppSpacing.sm),
-                    OutlinedButton(
-                      onPressed: onEvidence,
-                      child: Text(
-                        '派单留证 ${order.evidenceCount(OverhaulConstants.nodeDispatch) > 0 ? '· 已存${order.evidenceCount(OverhaulConstants.nodeDispatch)}' : ''}',
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 技术员选择底部弹层（搜索 + 单选）
-class _TechnicianPickerSheet extends StatefulWidget {
-  const _TechnicianPickerSheet({
+/// 技术员选择面板内容（搜索 + 单选），置于 showFySheet 内
+class _TechnicianPicker extends StatefulWidget {
+  const _TechnicianPicker({
     required this.technicians,
     required this.currentTechId,
-    required this.scrollController,
   });
 
   final List<OverhaulTechnician> technicians;
   final int currentTechId;
-  final ScrollController scrollController;
 
   @override
-  State<_TechnicianPickerSheet> createState() => _TechnicianPickerSheetState();
+  State<_TechnicianPicker> createState() => _TechnicianPickerState();
 }
 
-class _TechnicianPickerSheetState extends State<_TechnicianPickerSheet> {
+class _TechnicianPickerState extends State<_TechnicianPicker> {
   String _query = '';
 
   @override
   Widget build(BuildContext context) {
+    final c = FyColors.of(context);
     final filtered = _query.isEmpty
         ? widget.technicians
         : widget.technicians
@@ -532,89 +378,54 @@ class _TechnicianPickerSheetState extends State<_TechnicianPickerSheet> {
             .toList();
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    hintText: '搜索技术员（昵称 / 手机号 / 校区）',
-                    prefixIcon: Icon(Icons.search_rounded),
-                  ),
-                  onChanged: (v) => setState(() => _query = v.trim()),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('取消'),
-              ),
-            ],
-          ),
+        FySearchField(
+          hint: '搜索技术员（昵称 / 手机号 / 校区）',
+          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
         ),
-        Expanded(
-          child: filtered.isEmpty
-              ? const EmptyState(
-                  icon: Icons.person_search_rounded,
-                  title: '没有匹配的技术员',
-                )
-              : ListView.builder(
-                  controller: widget.scrollController,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                  ),
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final tech = filtered[index];
-                    final isCurrent = tech.id == widget.currentTechId;
-                    return ListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                      ),
-                      leading: CircleAvatar(
-                        backgroundColor:
-                            AppTheme.primaryBlue.withValues(alpha: 0.13),
-                        child: Text(
-                          tech.displayName.isNotEmpty
-                              ? tech.displayName.characters.first
-                              : '?',
-                          style: const TextStyle(
-                            color: AppTheme.primaryBlue,
-                            fontWeight: FontWeight.bold,
+        const SizedBox(height: 6),
+        if (filtered.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: FyEmpty('没有匹配的技术员'),
+          )
+        else
+          for (final tech in filtered)
+            FyPressRow(
+              current: tech.id == widget.currentTechId,
+              onTap: () => Navigator.of(context).pop(tech),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tech.displayName,
+                          style: FyType.text(
+                            15,
+                            weight:
+                                tech.id == widget.currentTechId ? 600 : 400,
+                            color: c.ink,
                           ),
                         ),
-                      ),
-                      title: Text(
-                        tech.displayName,
-                        style: AppText.body.copyWith(
-                          fontWeight: isCurrent ? FontWeight.bold : null,
+                        FyMono(
+                          [
+                            if (tech.campus.isNotEmpty) tech.campus,
+                            if (tech.phone.isNotEmpty) tech.phone,
+                          ].join(' · '),
+                          size: 11,
                         ),
-                      ),
-                      subtitle: Text(
-                        [
-                          if (tech.campus.isNotEmpty) tech.campus,
-                          if (tech.phone.isNotEmpty) tech.phone,
-                        ].join(' · '),
-                        style: AppText.captionSm,
-                      ),
-                      trailing: isCurrent
-                          ? const Text(
-                              '当前',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.primaryBlue,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            )
-                          : null,
-                      onTap: () => Navigator.of(context).pop(tech),
-                    );
-                  },
-                ),
-        ),
+                      ],
+                    ),
+                  ),
+                  if (tech.id == widget.currentTechId) const FyTag('当前'),
+                ],
+              ),
+            ),
       ],
     );
   }

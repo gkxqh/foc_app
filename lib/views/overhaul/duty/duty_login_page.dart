@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../fy/fy.dart';
 import '../../../providers/auth_provider.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../providers/overhaul_provider.dart';
 import '../admin/admin_login_page.dart';
 import 'workbench_page.dart';
@@ -18,7 +18,6 @@ class DutyLoginPage extends StatefulWidget {
 }
 
 class _DutyLoginPageState extends State<DutyLoginPage> {
-  final _formKey = GlobalKey<FormState>();
   final _codeController = TextEditingController();
   // 「保存登录状态」默认勾选；但主 App 未登录(共享/游客设备)时
   // 强制不保存凭据且不显示复选框，避免下次启动自动进入值班台
@@ -34,7 +33,11 @@ class _DutyLoginPageState extends State<DutyLoginPage> {
   }
 
   Future<void> _submit() async {
-    if (_submitting || !_formKey.currentState!.validate()) return;
+    if (_submitting) return;
+    if (_codeController.text.trim().isEmpty) {
+      setState(() => _error = '请输入值班码');
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -61,87 +64,75 @@ class _DutyLoginPageState extends State<DutyLoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('现场值班')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: AppSpacing.xl),
-              Icon(
-                Icons.badge_rounded,
-                size: 64,
-                color: AppTheme.warningOrange.withValues(alpha: 0.5),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              const Text(
-                '值班码登录',
-                textAlign: TextAlign.center,
-                style: AppText.heading,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                '值班码由管理员在后台生成发放',
-                textAlign: TextAlign.center,
-                style: AppText.caption.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              TextFormField(
-                controller: _codeController,
-                decoration: const InputDecoration(
-                  labelText: '值班码',
-                  prefixIcon: Icon(Icons.key_rounded),
+    final c = FyColors.of(context);
+    return FyPage(
+      en: 'DUTY LOGIN',
+      title: '现场值班',
+      body: FyBody(
+        maxWidth: 480,
+        children: [
+          const SizedBox(height: 24),
+          FyPair('ACCESS CODE', '值班码登录'),
+          const SizedBox(height: 4),
+          FyMono('值班码由管理员在后台生成发放', size: 11),
+          const SizedBox(height: 18),
+          // 表单是资料展示区：直角细线框面板，不切角
+          FyPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FyField(
+                  controller: _codeController,
+                  label: '值班码',
+                  hint: '输入一次性值班码',
+                  error: _error,
+                  onChanged: (_) {
+                    if (_error != null) setState(() => _error = null);
+                  },
                 ),
-                autocorrect: false,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? '请输入值班码' : null,
-                onFieldSubmitted: (_) => _submit(),
-              ),
-              if (_appLoggedIn)
-                CheckboxListTile(
-                  value: _remember,
-                  onChanged: (v) => setState(() => _remember = v ?? true),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('保存登录状态'),
-                  // 勾选(默认)不显示说明；取消勾选时提示后果
-                  subtitle: _remember
-                      ? null
-                      : Text(
-                          '仅本次有效，退出 App 后需重新登录',
-                          style: AppText.captionSm,
+                if (_appLoggedIn) ...[
+                  const SizedBox(height: 12),
+                  FyCheckRow(
+                    value: _remember,
+                    onChanged: (v) => setState(() => _remember = v),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '保存登录状态',
+                          style: FyType.text(14, weight: 500, color: c.ink2),
                         ),
+                        // 取消勾选时提示后果
+                        if (!_remember)
+                          Text(
+                            '仅本次有效，退出 App 后需重新登录',
+                            style: FyType.text(12, color: c.dim, height: 1.4),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                FyButton(
+                  _submitting ? '登录中...' : '进入工作台',
+                  large: true,
+                  expand: true,
+                  busy: _submitting,
+                  onPressed: _submitting ? null : _submit,
                 ),
-              if (_error != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: AppText.caption.copyWith(color: AppTheme.errorRed),
+                const SizedBox(height: 10),
+                FyButton(
+                  '管理员登录',
+                  kind: FyButtonKind.ghost,
+                  expand: true,
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AdminLoginPage()),
+                  ),
                 ),
               ],
-              const SizedBox(height: AppSpacing.xl),
-              ElevatedButton(
-                onPressed: _submitting ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.warningOrange,
-                ),
-                child: Text(_submitting ? '登录中...' : '进入工作台'),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const AdminLoginPage()),
-                ),
-                child: const Text('管理员登录'),
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

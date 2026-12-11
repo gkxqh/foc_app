@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../fy/fy.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/overhaul_provider.dart';
-import '../common/app_snackbar.dart';
 import 'admin/admin_login_page.dart';
 import 'admin/admin_page.dart';
 import 'duty/duty_login_page.dart';
@@ -28,9 +27,7 @@ Future<void> enterOverhaulTechWorkbench(BuildContext context) async {
     final res = await overhaul.technicianAutoLogin();
     if (!context.mounted) return;
     if (res.success) {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const TechWorkbenchPage()),
-      );
+      pushFyPage(context, const TechWorkbenchPage());
       return;
     }
     // 非技术员账号（403）不保留身份记忆；其余原因保留以便登录后自动进入
@@ -38,10 +35,10 @@ Future<void> enterOverhaulTechWorkbench(BuildContext context) async {
       await overhaul.resetDefaultRole();
       if (!context.mounted) return;
     }
-    showAppSnackBar(
+    showFyToast(
       context,
       res.message ?? '自动绑定失败，请稍后重试',
-      type: SnackBarType.error,
+      tone: FyTone.danger,
     );
   }
 
@@ -50,17 +47,15 @@ Future<void> enterOverhaulTechWorkbench(BuildContext context) async {
     return;
   }
   // 主 App 未登录：弹出登录页（登录页登录成功后自行 pop，此处接续）
-  await Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => const LoginPage()),
-  );
+  await pushFyPage(context, const LoginPage());
   if (!context.mounted) return;
   if (context.read<AuthProvider>().user == null) return; // 用户未完成登录
   await bindAndEnter();
 }
 
 /// 大修主页（身份选择页）：
-/// 当前活动横幅 → 身份二选一（技术员/现场值班，大按钮）→ 更多服务
-/// （机主查询/管理后台，次级小卡）。
+/// 当前活动横幅 → 身份二选一（技术员/现场值班，大切角面板）→ 更多服务
+/// （机主查询/管理后台，次级切角面板）。
 /// 选择身份后持久化记忆并绑定活动；冷启动后首次进入大修 Tab 自动进入
 /// 对应工作台；右上角「切换身份」返回本页且不丢失登录状态。
 class OverhaulHomePage extends StatefulWidget {
@@ -89,68 +84,70 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
     // 点击将引导弹主 App 登录页。值班/管理员会话独立,不受影响。
     final appLoggedIn = context.watch<AuthProvider>().user != null;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('飞扬大修')),
-      body: RefreshIndicator(
+    return FyPage(
+      en: 'OVERHAUL',
+      title: '飞扬大修',
+      body: FyBody(
+        maxWidth: 860,
         onRefresh: () => overhaul.syncAuthAndActivity(),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            _ActivityBanner(overhaul: overhaul),
-            const SizedBox(height: AppSpacing.lg),
-            const _SectionDivider('选择你的身份'),
-            const SizedBox(height: AppSpacing.md),
-            _RoleCard(
-              icon: Icons.engineering_rounded,
-              color: AppTheme.primaryBlue,
-              title: '我是技术员',
-              badgeText: tech != null && appLoggedIn
-                  ? '已登录：${tech.displayName}'
-                  : null,
-              busy: overhaul.techBinding,
-              onTap: () => enterOverhaulTechWorkbench(context),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _RoleCard(
-              icon: Icons.military_tech_rounded,
-              color: AppTheme.warningOrange,
-              title: '我是现场值班',
-              badgeText: staff != null ? '已登录' : null,
-              onTap: _enterDuty,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            const _SectionDivider('更多服务'),
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              children: [
-                Expanded(
-                  child: _MinorCard(
-                    icon: Icons.person_search_rounded,
-                    color: AppTheme.accentColor,
-                    title: '机主查询',
-                    onTap: () => _navigate(context, const OwnerQueryPage()),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: _MinorCard(
-                    icon: Icons.admin_panel_settings_rounded,
-                    color: const Color(0xFF8E6BB1),
-                    title: '管理后台',
-                    badgeText: staff?.role == 'admin' ? '已登录' : null,
-                    onTap: () => _navigate(
-                      context,
-                      staff?.role == 'admin'
-                          ? const AdminPage()
-                          : const AdminLoginPage(),
+        children: [
+          _ActivityBanner(overhaul: overhaul),
+          FySection(
+            en: 'IDENTITY',
+            cn: '选择你的身份',
+            first: true,
+            children: [
+              _RoleEntry(
+                icon: Icons.engineering_outlined,
+                title: '我是技术员',
+                badgeText: tech != null && appLoggedIn
+                    ? '已登录：${tech.displayName}'
+                    : null,
+                busy: overhaul.techBinding,
+                onTap: () => enterOverhaulTechWorkbench(context),
+              ),
+              const SizedBox(height: 12),
+              _RoleEntry(
+                icon: Icons.military_tech_outlined,
+                title: '我是现场值班',
+                badgeText: staff != null ? '已登录' : null,
+                onTap: _enterDuty,
+              ),
+            ],
+          ),
+          FySection(
+            en: 'MORE SERVICES',
+            cn: '更多服务',
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _MinorEntry(
+                      icon: Icons.person_search_outlined,
+                      title: '机主查询',
+                      onTap: () => _navigate(context, const OwnerQueryPage()),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
-        ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _MinorEntry(
+                      icon: Icons.admin_panel_settings_outlined,
+                      title: '管理后台',
+                      badgeText: staff?.role == 'admin' ? '已登录' : null,
+                      onTap: () => _navigate(
+                        context,
+                        staff?.role == 'admin'
+                            ? const AdminPage()
+                            : const AdminLoginPage(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -167,17 +164,17 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
       case OverhaulAutoEnter.duty:
         _navigate(context, const DutyWorkbenchPage());
       case OverhaulAutoEnter.dutyExpired:
-        showAppSnackBar(
+        showFyToast(
           context,
           '值班登录已失效，请重新选择身份或登录值班码',
-          type: SnackBarType.warning,
+          tone: FyTone.warn,
         );
       case OverhaulAutoEnter.needTechBind:
         if (context.read<AuthProvider>().user == null) {
-          showAppSnackBar(
+          showFyToast(
             context,
             '请先登录云上飞扬账号，技术员身份将自动绑定',
-            type: SnackBarType.info,
+            tone: FyTone.accent,
           );
           return;
         }
@@ -191,10 +188,10 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
           await overhaul.resetDefaultRole();
           if (!mounted) return;
         }
-        showAppSnackBar(
+        showFyToast(
           context,
           res.message ?? '自动绑定失败，请稍后重试',
-          type: SnackBarType.error,
+          tone: FyTone.danger,
         );
       case OverhaulAutoEnter.none:
         break;
@@ -202,9 +199,7 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
   }
 
   void _navigate(BuildContext context, Widget page) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => page),
-    );
+    pushFyPage(context, page);
   }
 
   /// 现场值班：点击即记忆身份；staff 会话有效直接进，否则进值班码登录页
@@ -220,34 +215,7 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
   }
 }
 
-/// 居中分隔标题（细线夹文字）
-class _SectionDivider extends StatelessWidget {
-  const _SectionDivider(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const Expanded(child: Divider(height: 1)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          child: Text(
-            text,
-            style: AppText.captionSm.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              letterSpacing: 2,
-            ),
-          ),
-        ),
-        const Expanded(child: Divider(height: 1)),
-      ],
-    );
-  }
-}
-
-/// 当前活动横幅
+/// 当前活动横幅：大块切角面板，活动名用宽体粗字，无活动时斜线纹空场。
 class _ActivityBanner extends StatelessWidget {
   const _ActivityBanner({required this.overhaul});
 
@@ -255,225 +223,236 @@ class _ActivityBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: dark
-              ? [
-                  AppTheme.primaryBlue.withValues(alpha: 0.35),
-                  AppTheme.primaryDark.withValues(alpha: 0.25),
-                ]
-              : [
-                  AppTheme.primaryBlue,
-                  AppTheme.primaryDark,
-                ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.modal),
-        boxShadow: AppShadow.glow(AppTheme.primaryBlue),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.event_available_rounded,
-                  color: Colors.white, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                '当前活动',
-                style: AppText.captionSm.copyWith(color: Colors.white70),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            overhaul.currentActivityName ?? '暂无进行中的大修活动',
-            style: AppText.heading.copyWith(color: Colors.white),
-          ),
-        ],
-      ),
+    final c = FyColors.of(context);
+    final name = overhaul.currentActivityName;
+    return FyPanel(
+      cut: true,
+      padding: const EdgeInsets.all(18),
+      child: name == null
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FyPair('ACTIVE', '当前活动'),
+                const SizedBox(height: 12),
+                FyHatch(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      children: [
+                        FyMono('NO ACTIVITY', spacing: 2, color: c.dim),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            '暂无进行中的大修活动',
+                            style: FyType.text(14, color: c.dim),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FyPair('ACTIVE', '当前活动'),
+                const SizedBox(height: 10),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    name,
+                    style: FyType.disp(24, weight: 700, color: c.ink),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
 
-/// 身份主按钮（大卡）：图标 + 标题，登录徽章浮于右上角
-class _RoleCard extends StatelessWidget {
-  const _RoleCard({
+/// 可按下的大切角面板：按下时底色转次级面板色（同 FyButton 的按压语言）。
+/// [busy] 时禁用并显示机械进度。
+class _RoleEntry extends StatefulWidget {
+  const _RoleEntry({
     required this.icon,
-    required this.color,
     required this.title,
-    required this.badgeText,
     required this.onTap,
+    this.badgeText,
     this.busy = false,
   });
 
   final IconData icon;
-  final Color color;
   final String title;
   final String? badgeText;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
   final bool busy;
 
   @override
+  State<_RoleEntry> createState() => _RoleEntryState();
+}
+
+class _RoleEntryState extends State<_RoleEntry> {
+  bool _pressed = false;
+
+  bool get _enabled => !widget.busy;
+
+  @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Stack(
-      children: [
-        Material(
-          color: dark
-              ? color.withValues(alpha: 0.10)
-              : color.withValues(alpha: 0.06),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.modal),
-            side: BorderSide(color: color.withValues(alpha: 0.35)),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.xxl,
+    final c = FyColors.of(context);
+    final badge = widget.badgeText;
+    return Semantics(
+      button: true,
+      enabled: _enabled,
+      child: Opacity(
+        opacity: _enabled ? 1 : 0.55,
+        child: ClipPath(
+          clipper: const ShapeBorderClipper(shape: FyCutBorder.click()),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ColoredBox(color: _pressed ? c.panel2 : c.panel),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(AppRadius.modal),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: FyCutBorder.click(
+                        side: BorderSide(color: c.rule, width: 2),
+                      ),
                     ),
-                    child: Icon(icon, color: color, size: 30),
                   ),
-                  const SizedBox(width: AppSpacing.lg),
-                  Expanded(
-                    child: Text(title, style: AppText.titleXl),
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        if (badgeText != null)
-          Positioned(
-            top: AppSpacing.sm,
-            right: AppSpacing.md,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 2,
-              ),
-              constraints: const BoxConstraints(maxWidth: 200),
-              decoration: BoxDecoration(
-                color: AppTheme.accentColor.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(AppRadius.badge),
-              ),
-              child: Text(
-                badgeText!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.accentColor,
                 ),
               ),
-            ),
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: _enabled ? widget.onTap : null,
+                  onHighlightChanged: _enabled
+                      ? (v) => setState(() => _pressed = v)
+                      : null,
+                  splashFactory: NoSplash.splashFactory,
+                  highlightColor: Colors.transparent,
+                  hoverColor: Colors.transparent,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 22,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(widget.icon, size: 26, color: c.ink2),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(
+                                widget.title,
+                                style: FyType.disp(
+                                  18,
+                                  weight: 700,
+                                  color: c.ink,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                            if (badge != null) FyTag(badge, tone: FyTone.accent),
+                          ],
+                        ),
+                        if (widget.busy) ...[
+                          const SizedBox(height: 14),
+                          const FyProgress(),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        if (busy)
-          const Positioned.fill(
-            child: ColoredBox(
-              color: Colors.black26,
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          ),
-      ],
+        ),
+      ),
     );
   }
 }
 
-/// 次级入口小卡（机主查询/管理后台）
-class _MinorCard extends StatelessWidget {
-  const _MinorCard({
+/// 次级入口小面板（机主查询/管理后台）。
+class _MinorEntry extends StatefulWidget {
+  const _MinorEntry({
     required this.icon,
-    required this.color,
     required this.title,
     required this.onTap,
     this.badgeText,
   });
 
   final IconData icon;
-  final Color color;
   final String title;
-  final String? badgeText;
   final VoidCallback onTap;
+  final String? badgeText;
+
+  @override
+  State<_MinorEntry> createState() => _MinorEntryState();
+}
+
+class _MinorEntryState extends State<_MinorEntry> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).cardTheme.color,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.modal),
-        side: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outlineVariant
-              .withValues(alpha: 0.4),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.lg + 4,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: Icon(icon, color: color, size: 21),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(title, style: AppText.title),
-              ),
-              if (badgeText != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.accentColor.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(AppRadius.badge),
-                  ),
-                  child: Text(
-                    badgeText!,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.accentColor,
+    final c = FyColors.of(context);
+    final badge = widget.badgeText;
+    return Semantics(
+      button: true,
+      child: ClipPath(
+        clipper: const ShapeBorderClipper(shape: FyCutBorder.click()),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ColoredBox(color: _pressed ? c.panel2 : c.panel),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: FyCutBorder.click(
+                      side: BorderSide(color: c.rule, width: 2),
                     ),
                   ),
                 ),
-            ],
-          ),
+              ),
+            ),
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: widget.onTap,
+                onHighlightChanged: (v) => setState(() => _pressed = v),
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: Colors.transparent,
+                hoverColor: Colors.transparent,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 16,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(widget.icon, size: 20, color: c.ink2),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          widget.title,
+                          style: FyType.text(14, weight: 600, color: c.ink),
+                        ),
+                      ),
+                      if (badge != null) FyTag(badge, tone: FyTone.accent),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

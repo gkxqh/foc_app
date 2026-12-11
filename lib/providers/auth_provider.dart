@@ -33,6 +33,13 @@ class AuthProvider extends ChangeNotifier {
   bool get isCountingDown => _countdown > 0;
   bool get isTechnician => _user?.isTechnician ?? false;
 
+  /// 当前登录 token（账号中心原生接口的 Bearer 凭据；null 未登录）
+  String? get authToken => _client.accessToken;
+
+  /// token 是否已是飞扬账号 IdP JWT。旧版手机号登录是 legacy token：
+  /// 调账号中心接口会 401，「我的」据此显示升级提示。
+  bool get isJwtAccount => _client.isJwtToken;
+
   /// 仅测试使用：直接注入用户状态
   @visibleForTesting
   void setUserForTest(UserModel? user) {

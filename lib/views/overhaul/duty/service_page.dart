@@ -7,15 +7,13 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/overhaul_constants.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../core/network/api_client.dart' show ApiResponse;
+import '../../../fy/fy.dart';
 import '../../../models/overhaul/overhaul_order.dart';
 import '../../../services/overhaul_api_service.dart';
-import '../../common/app_snackbar.dart';
-import '../../common/empty_state.dart';
 import '../widgets/evidence_upload_tile.dart';
-import '../widgets/overhaul_status_pill.dart';
-import '../widgets/signature_pad.dart';
+import '../widgets/overhaul_fy_kit.dart';
+import '../widgets/signature_edit_page.dart';
 
 /// 5 号位机主取机位：
 /// ① 待通知：短信通知机主（生成内容 → 跳转短信发送 → 确认已发）、登记修完（技术员签字）
@@ -122,105 +120,114 @@ class _ServicePageState extends State<ServicePage> {
     final res = await _api.smsNotice(order.id);
     if (!mounted) return;
     if (!res.success) {
-      showAppSnackBar(context, res.message ?? '生成短信失败',
-          type: SnackBarType.error);
+      showFyToast(context, res.message ?? '生成短信失败', tone: FyTone.danger);
       return;
     }
     final content = res.data?['content']?.toString() ?? '';
     final url = res.data?['url']?.toString() ?? '';
 
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('${order.orderNo} 短信通知'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: Theme.of(dialogContext)
-                    .colorScheme
-                    .surfaceContainerHighest
-                    .withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
-              child: Text(content, style: AppText.caption.copyWith(height: 1.6)),
-            ),
-            SizedBox(height: AppSpacing.md),
-            if (url.isNotEmpty)
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  child: QrImageView(
-                    data: url,
-                    size: 150,
-                    backgroundColor: Colors.white,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        actions: [
-          if (url.isNotEmpty)
-            TextButton(
-              onPressed: () async {
-                final uri = Uri.tryParse(url);
-                if (uri != null && await canLaunchUrl(uri)) {
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
-                } else {
-                  Clipboard.setData(ClipboardData(text: content));
-                  if (dialogContext.mounted) {
-                    showAppSnackBar(dialogContext, '已复制短信内容',
-                        type: SnackBarType.success);
-                  }
-                }
-              },
-              child: const Text('发送短信'),
-            ),
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: content));
-              showAppSnackBar(dialogContext, '已复制短信内容',
-                  type: SnackBarType.success);
-            },
-            child: const Text('复制内容'),
+    await showFySheet<void>(
+      context,
+      en: 'SMS',
+      title: '${order.orderNo} 短信通知',
+      children: [
+        // 短信内容是资料展示区：直角细线框
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: FyColors.of(context).panel2,
+            border: Border.all(color: FyColors.of(context).rule),
           ),
-          ElevatedButton(
-            onPressed: () async {
-              final confirm = await _api.smsConfirm(order.id);
-              if (!dialogContext.mounted) return;
-              Navigator.of(dialogContext).pop();
-              if (!mounted) return;
-              if (confirm.success) {
-                showAppSnackBar(context, '已标记为已通知',
-                    type: SnackBarType.success);
-                setState(() => _activeStatus = OverhaulConstants.statusNotified);
-                _load();
-              } else {
-                showAppSnackBar(context, confirm.message ?? '操作失败',
-                    type: SnackBarType.error);
-              }
-            },
-            child: const Text('确认已发送'),
+          child: Text(
+            content,
+            style: FyType.text(13, color: FyColors.of(context).ink, height: 1.6),
+          ),
+        ),
+        if (url.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: FyColors.of(context).rule),
+              ),
+              child: QrImageView(
+                data: url,
+                size: 150,
+                backgroundColor: Colors.white,
+              ),
+            ),
           ),
         ],
-      ),
+        const SizedBox(height: 16),
+        if (url.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: FyButton(
+              '发送短信',
+              icon: Icons.sms_outlined,
+              expand: true,
+              onPressed: () => _launchSms(order, content, url),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: FyButton(
+            '复制内容',
+            kind: FyButtonKind.ghost,
+            expand: true,
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: content));
+              showFyToast(context, '已复制短信内容', tone: FyTone.ok);
+            },
+          ),
+        ),
+        FyButton(
+          '确认已发送',
+          expand: true,
+          onPressed: () => _confirmSmsSent(order),
+        ),
+      ],
     );
+  }
+
+  /// 跳转系统短信发送；跳不了就退回复制内容
+  Future<void> _launchSms(
+    OverhaulOrder order,
+    String content,
+    String url,
+  ) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      Clipboard.setData(ClipboardData(text: content));
+      if (mounted) showFyToast(context, '已复制短信内容', tone: FyTone.ok);
+    }
+  }
+
+  Future<void> _confirmSmsSent(OverhaulOrder order) async {
+    final confirm = await _api.smsConfirm(order.id);
+    if (!mounted) return;
+    if (confirm.success) {
+      Navigator.of(context).pop();
+      showFyToast(context, '已标记为已通知', tone: FyTone.ok);
+      setState(() => _activeStatus = OverhaulConstants.statusNotified);
+      _load();
+    } else {
+      showFyToast(context, confirm.message ?? '操作失败', tone: FyTone.danger);
+    }
   }
 
   // ===== 登记修完（技术员签字） =====
 
   Future<void> _openStaffComplete(OverhaulOrder order) async {
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => _StaffCompleteSheet(order: order),
+    final ok = await showFySheet<bool>(
+      context,
+      en: 'COMPLETE',
+      title: '登记修完 · ${order.orderNo}',
+      children: [_StaffCompleteForm(order: order)],
     );
     if (ok == true) {
       _load();
@@ -229,13 +236,27 @@ class _ServicePageState extends State<ServicePage> {
 
   // ===== 确认取机（机主签字） =====
 
+  /// 取机前核对：未通知先警示 + 责任归属告知（文案对齐网页端）
   Future<void> _openPickup(OverhaulOrder order) async {
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => _PickupSheet(order: order),
+    final unsent = order.isReadyForPickup && !order.smsSent;
+    final ok = await showFyConfirm(
+      context,
+      en: 'PICKUP CHECK',
+      title: '确认取机前核对',
+      body: unsent
+          ? '该机主尚未收到短信通知。\n\n交机时务必提醒机主确认责任归属：请机主当面检查设备外观与功能，确认无误后由机主签字。'
+          : '交机时务必提醒机主确认责任归属：请机主当面检查设备外观与功能，确认无误后由机主签字。',
+      confirmText: '继续取机',
+      cancelText: '返回',
     );
-    if (ok == true) {
+    if (!ok || !mounted) return;
+    final done = await showFySheet<bool>(
+      context,
+      en: 'PICKUP',
+      title: '确认取机 · ${order.orderNo}',
+      children: [_PickupForm(order: order)],
+    );
+    if (done == true) {
       _load();
     }
   }
@@ -243,35 +264,23 @@ class _ServicePageState extends State<ServicePage> {
   // ===== 收机留证 =====
 
   Future<void> _uploadReceiveEvidence(OverhaulOrder order) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: AppSpacing.lg,
-          right: AppSpacing.lg,
-          top: AppSpacing.lg,
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.lg,
+    await showFySheet<void>(
+      context,
+      en: 'EVIDENCE',
+      title: '收机留证 · ${order.orderNo}',
+      children: [
+        FyMono(
+          '接到修好的机器先检查整体有无划痕损伤，发现后拍照留存。',
+          size: 11,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('收机留证 · ${order.orderNo}', style: AppText.title),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '接到修好的机器先检查整体有无划痕损伤，发现后拍照留存。',
-              style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            EvidenceUploadTile(
-              orderId: order.id,
-              node: OverhaulConstants.nodeReceive,
-              maxImages: 4,
-              onUploaded: _load,
-            ),
-          ],
+        const SizedBox(height: 12),
+        EvidenceUploadTile(
+          orderId: order.id,
+          node: OverhaulConstants.nodeReceive,
+          maxImages: 4,
+          onUploaded: _load,
         ),
-      ),
+      ],
     );
   }
 
@@ -282,337 +291,181 @@ class _ServicePageState extends State<ServicePage> {
       (OverhaulConstants.statusNotified, '已通知'),
       (OverhaulConstants.statusRepairing, '维修中'),
     ];
+    final activeIndex = tabs.indexWhere((t) => t.$1 == _activeStatus);
     final filtered = _filtered;
+    final c = FyColors.of(context);
 
-    // 嵌入值班工作台:不带 Scaffold/AppBar,顶栏由工作台统一提供
-    return Column(
-      children: [
+    return FyPage(
+      en: 'PICKUP',
+      title: '送还与取机 · 5 号位',
+      body: Column(
+        children: [
           if (_loadError != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.sm,
-                AppSpacing.lg,
-                0,
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: AppTheme.errorRed.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.wifi_off_rounded,
-                      size: 16,
-                      color: AppTheme.errorRed,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        '$_loadError（部分队列可能不完整，点击刷新重试）',
-                        style: AppText.captionSm.copyWith(
-                          color: AppTheme.errorRed,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => _load(),
-                      child: const Text('刷新'),
-                    ),
-                  ],
-                ),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: FyNotice(
+                '$_loadError（部分队列可能不完整，点击刷新重试）',
+                tone: FyTone.danger,
+                onTap: () => _load(),
+                actionLabel: '刷新',
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              0,
-            ),
-            child: Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: AppTheme.errorRed.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
-              child: Text(
-                '5号位须知：①修好的机器先发短信通知机主，并检查有无划痕损伤；②交机时务必提醒机主确认责任归属。',
-                style: AppText.captionSm.copyWith(
-                  color: AppTheme.errorRed,
-                  height: 1.5,
-                ),
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: FyNotice(
+              '5号位须知：①修好的机器先发短信通知机主，并检查有无划痕损伤；②交机时务必提醒机主确认责任归属。',
+              tone: FyTone.warn,
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              0,
-            ),
-            child: TextField(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: FySearchField(
               controller: _searchController,
+              hint: '搜索编号、姓名、手机号、设备',
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                hintText: '搜索编号、姓名、手机号、设备',
-                prefixIcon: Icon(Icons.search_rounded),
-              ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Row(
-              children: tabs
-                  .map(
-                    (tab) => Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          left: tab == tabs.first ? 0 : AppSpacing.xs / 2,
-                          right: tab == tabs.last ? 0 : AppSpacing.xs / 2,
-                        ),
-                        child: InkWell(
-                          onTap: () => setState(() => _activeStatus = tab.$1),
-                          borderRadius: BorderRadius.circular(AppRadius.card),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: AppSpacing.sm,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _activeStatus == tab.$1
-                                  ? AppTheme.primaryBlue
-                                      .withValues(alpha: 0.14)
-                                  : Colors.transparent,
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.card),
-                              border: Border.all(
-                                color: _activeStatus == tab.$1
-                                    ? AppTheme.primaryBlue
-                                        .withValues(alpha: 0.4)
-                                    : Colors.transparent,
-                              ),
-                            ),
-                            child: Center(
-                              child: Text(
-                                '${tab.$2} ${_countOf(tab.$1)}',
-                                style: AppText.captionSm.copyWith(
-                                  fontWeight: _activeStatus == tab.$1
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  color: _activeStatus == tab.$1
-                                      ? AppTheme.primaryBlue
-                                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: FySegmented(
+              options: [
+                for (final t in tabs) '${t.$2} ${_countOf(t.$1)}',
+              ],
+              current: activeIndex < 0 ? 0 : activeIndex,
+              onChanged: (i) => setState(() => _activeStatus = tabs[i].$1),
             ),
           ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _load,
+              color: c.accent,
+              backgroundColor: c.panel,
               child: _loading && _orders.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        for (var i = 0; i < 5; i++)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: FySkeleton(height: 72),
+                          ),
+                      ],
+                    )
                   : filtered.isEmpty
                       ? ListView(
-                          children: const [
-                            EmptyState(
-                              icon: Icons.inbox_rounded,
-                              title: '暂无任务',
-                              subtitle: '下拉刷新或切换状态查看',
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: FyEmpty(
+                                '暂无任务',
+                                subtitle: '下拉刷新或切换状态查看',
+                              ),
                             ),
                           ],
                         )
                       : ListView(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                          ),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                           children: filtered
-                              .map((order) => _ServiceOrderCard(
-                                    order: order,
-                                    onSms: _showSms,
-                                    onComplete: _openStaffComplete,
-                                    onPickup: _openPickup,
-                                    onReceiveEvidence: _uploadReceiveEvidence,
-                                  ))
+                              .map((order) => _buildCard(order))
                               .toList(),
                         ),
             ),
           ),
         ],
-    );
-  }
-}
-
-class _ServiceOrderCard extends StatelessWidget {
-  const _ServiceOrderCard({
-    required this.order,
-    required this.onSms,
-    required this.onComplete,
-    required this.onPickup,
-    required this.onReceiveEvidence,
-  });
-
-  final OverhaulOrder order;
-  final void Function(OverhaulOrder) onSms;
-  final void Function(OverhaulOrder) onComplete;
-  final void Function(OverhaulOrder) onPickup;
-  final void Function(OverhaulOrder) onReceiveEvidence;
-
-  @override
-  Widget build(BuildContext context) {
-    final smsUnsent = order.isReadyForPickup && !order.smsSent;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(order.orderNo, style: AppText.title),
-                  SizedBox(width: AppSpacing.sm),
-                  OverhaulStatusPill(status: order.status, small: true),
-                  if (smsUnsent) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.errorRed.withValues(alpha: 0.12),
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.badge),
-                      ),
-                      child: Text(
-                        '未通知',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.errorRed,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  Text(
-                    '技术员：${order.technicianName.isEmpty ? '未分配' : order.technicianName}',
-                    style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(order.deviceLine, style: AppText.body),
-              Text(
-                order.ownerLine,
-                style: AppText.caption.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              if (order.problemDescription.isNotEmpty)
-                Text(
-                  order.problemDescription,
-                  style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              const SizedBox(height: AppSpacing.sm),
-              _buildActions(context),
-            ],
-          ),
-        ),
       ),
     );
   }
 
-  Widget _buildActions(BuildContext context) {
+  Widget _buildCard(OverhaulOrder order) {
+    final smsUnsent = order.isReadyForPickup && !order.smsSent;
+    List<Widget> trailing;
+    VoidCallback onTap;
     if (order.isReadyForPickup) {
-      return Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => onSms(order),
-              child: Text(
-                order.smsSent ? '短信通知 · 已生成' : '短信通知',
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: ElevatedButton(
-              onPressed: () => onPickup(order),
-              child: const Text('确认取机'),
-            ),
-          ),
-        ],
-      );
-    }
-    if (order.isNotified) {
-      return Row(
-        children: [
-          Expanded(
-            child: Text(
-              '已通知机主取机',
-              style: AppText.captionSm.copyWith(
-                color: AppTheme.accentColor,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => onPickup(order),
-            child: const Text('确认取机'),
-          ),
-        ],
-      );
-    }
-    // 维修中
-    return Row(
-      children: [
+      onTap = () => _showSms(order);
+      trailing = [
         Expanded(
-          child: Text(
-            '维修进行中',
-            style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          child: FyButton(
+            order.smsSent ? '短信通知 · 已生成' : '短信通知',
+            kind: FyButtonKind.ghost,
+            expand: true,
+            onPressed: () => _showSms(order),
           ),
         ),
-        OutlinedButton(
-          onPressed: () => onReceiveEvidence(order),
-          child: Text(
+        const SizedBox(width: 8),
+        Expanded(
+          child: FyButton(
+            '确认取机',
+            expand: true,
+            onPressed: () => _openPickup(order),
+          ),
+        ),
+      ];
+    } else if (order.isNotified) {
+      onTap = () => _openPickup(order);
+      trailing = [
+        Expanded(
+          child: FyMono('已通知机主取机', size: 11),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FyButton(
+            '确认取机',
+            expand: true,
+            onPressed: () => _openPickup(order),
+          ),
+        ),
+      ];
+    } else {
+      // 维修中
+      onTap = () => _uploadReceiveEvidence(order);
+      trailing = [
+        Expanded(
+          child: FyButton(
             '收机留证${order.evidenceCount(OverhaulConstants.nodeReceive) > 0 ? ' · 已存${order.evidenceCount(OverhaulConstants.nodeReceive)}' : ''}',
+            kind: FyButtonKind.ghost,
+            expand: true,
+            onPressed: () => _uploadReceiveEvidence(order),
           ),
         ),
-        const SizedBox(width: AppSpacing.sm),
-        ElevatedButton(
-          onPressed: () => onComplete(order),
-          child: const Text('登记修完'),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FyButton(
+            '登记修完',
+            expand: true,
+            onPressed: () => _openStaffComplete(order),
+          ),
         ),
+      ];
+    }
+    return FyOverhaulOrderCard(
+      order: order,
+      onTap: onTap,
+      trailing: [
+        if (smsUnsent) ...[
+          FyTag('未通知', tone: FyTone.warn),
+          const SizedBox(width: 8),
+        ],
+        ...trailing,
       ],
     );
   }
 }
 
-/// 登记修完弹层：诊断/方案/结果 + 技术员签字（staff_complete_repair）
-class _StaffCompleteSheet extends StatefulWidget {
-  const _StaffCompleteSheet({required this.order});
+/// 登记修完面板内容：诊断/方案/结果 + 技术员签字（staff_complete_repair）
+class _StaffCompleteForm extends StatefulWidget {
+  const _StaffCompleteForm({required this.order});
 
   final OverhaulOrder order;
 
   @override
-  State<_StaffCompleteSheet> createState() => _StaffCompleteSheetState();
+  State<_StaffCompleteForm> createState() => _StaffCompleteFormState();
 }
 
-class _StaffCompleteSheetState extends State<_StaffCompleteSheet> {
+class _StaffCompleteFormState extends State<_StaffCompleteForm> {
   final _api = OverhaulApiService();
-  final _formKey = GlobalKey<FormState>();
   final _diagnosisController = TextEditingController();
   final _solutionController = TextEditingController();
   final _notesController = TextEditingController();
@@ -629,10 +482,18 @@ class _StaffCompleteSheetState extends State<_StaffCompleteSheet> {
   }
 
   Future<void> _submit() async {
-    if (_submitting || !_formKey.currentState!.validate()) return;
+    if (_submitting) return;
+    if (_diagnosisController.text.trim().isEmpty) {
+      showFyToast(context, '请填写故障诊断', tone: FyTone.danger);
+      return;
+    }
+    if (_solutionController.text.trim().isEmpty) {
+      showFyToast(context, '请填写解决方案', tone: FyTone.danger);
+      return;
+    }
     final signature = _signature;
     if (signature == null || signature.isEmpty) {
-      showAppSnackBar(context, '请先完成技术员签字', type: SnackBarType.error);
+      showFyToast(context, '请先完成技术员签字', tone: FyTone.danger);
       return;
     }
     setState(() => _submitting = true);
@@ -649,121 +510,98 @@ class _StaffCompleteSheetState extends State<_StaffCompleteSheet> {
       if (res.success) {
         Navigator.of(context).pop(true);
       } else {
-        showAppSnackBar(context, res.message ?? '登记失败', type: SnackBarType.error);
+        showFyToast(context, res.message ?? '登记失败', tone: FyTone.danger);
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
   }
 
+  Future<void> _sign() async {
+    final url = await SignatureEditPage.push(context, label: '技术员签字');
+    if (url != null && mounted) setState(() => _signature = url);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.92,
-        minChildSize: 0.6,
-        maxChildSize: 0.98,
-        expand: false,
-        builder: (context, scrollController) => Form(
-          key: _formKey,
-          child: ListView(
-            controller: scrollController,
-            padding: const EdgeInsets.all(AppSpacing.lg),
+    final c = FyColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FyField(
+          controller: _diagnosisController,
+          label: '故障诊断 *',
+          maxLines: 3,
+        ),
+        const SizedBox(height: 12),
+        FyField(
+          controller: _solutionController,
+          label: '解决方案 *',
+          maxLines: 3,
+        ),
+        const SizedBox(height: 12),
+        FySelect(
+          label: '维修结果',
+          options: OverhaulConstants.repairResultLabels.values.toList(),
+          value:
+              OverhaulConstants.repairResultLabels[_result] ?? '已修复',
+          onChanged: (v) {
+            final entry = OverhaulConstants.repairResultLabels.entries
+                .where((e) => e.value == v)
+                .firstOrNull;
+            if (entry != null) setState(() => _result = entry.key);
+          },
+        ),
+        const SizedBox(height: 12),
+        FyField(
+          controller: _notesController,
+          label: '备注',
+          maxLines: 2,
+        ),
+        const SizedBox(height: 12),
+        // 签字是可点入的操作项
+        FyPressRow(
+          onTap: _submitting ? null : _sign,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Text(
-                    '登记修完 · ${widget.order.orderNo}',
-                    style: AppText.title,
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
+              Text(
+                '技术员签字 *',
+                style: FyType.text(14, weight: 500, color: c.ink2),
               ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _diagnosisController,
-                decoration: const InputDecoration(
-                  labelText: '故障诊断 *',
-                  alignLabelWithHint: true,
-                ),
-                maxLines: 3,
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? '请填写故障诊断' : null,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _solutionController,
-                decoration: const InputDecoration(
-                  labelText: '解决方案 *',
-                  alignLabelWithHint: true,
-                ),
-                maxLines: 3,
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? '请填写解决方案' : null,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<String>(
-                initialValue: _result,
-                decoration: const InputDecoration(labelText: '维修结果'),
-                items: OverhaulConstants.repairResultLabels.entries
-                    .map(
-                      (entry) => DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _result = v);
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _notesController,
-                decoration: const InputDecoration(
-                  labelText: '备注',
-                  alignLabelWithHint: true,
-                ),
-                maxLines: 2,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SignatureField(
-                label: '技术员签字',
-                dataUrl: _signature,
-                onChanged: (v) => setState(() => _signature = v),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              ElevatedButton(
-                onPressed: _submitting ? null : _submit,
-                child: Text(_submitting ? '登记中...' : '登记修完'),
-              ),
-              const SizedBox(height: AppSpacing.lg),
+              const Spacer(),
+              if (_signature != null) ...[
+                FyTag('已签字', tone: FyTone.ok),
+                const SizedBox(width: 8),
+              ],
+              FyMono(_signature == null ? '去签字 ›' : '重新签字 ›', size: 12),
             ],
           ),
         ),
-      ),
+        const SizedBox(height: 16),
+        FyButton(
+          _submitting ? '登记中...' : '登记修完',
+          large: true,
+          expand: true,
+          busy: _submitting,
+          onPressed: _submitting ? null : _submit,
+        ),
+      ],
     );
   }
 }
 
-/// 确认取机弹层：机主签字 + 取机留证（orders.pickup）
-class _PickupSheet extends StatefulWidget {
-  const _PickupSheet({required this.order});
+/// 确认取机面板内容：机主签字 + 取机留证（orders.pickup）
+class _PickupForm extends StatefulWidget {
+  const _PickupForm({required this.order});
 
   final OverhaulOrder order;
 
   @override
-  State<_PickupSheet> createState() => _PickupSheetState();
+  State<_PickupForm> createState() => _PickupFormState();
 }
 
-class _PickupSheetState extends State<_PickupSheet> {
+class _PickupFormState extends State<_PickupForm> {
   final _api = OverhaulApiService();
   final _notesController = TextEditingController();
   String? _signature;
@@ -779,7 +617,7 @@ class _PickupSheetState extends State<_PickupSheet> {
     if (_submitting) return;
     final signature = _signature;
     if (signature == null || signature.isEmpty) {
-      showAppSnackBar(context, '请先完成机主签字', type: SnackBarType.error);
+      showFyToast(context, '请先完成机主签字', tone: FyTone.danger);
       return;
     }
     setState(() => _submitting = true);
@@ -793,100 +631,70 @@ class _PickupSheetState extends State<_PickupSheet> {
       if (res.success) {
         Navigator.of(context).pop(true);
       } else {
-        showAppSnackBar(context, res.message ?? '确认取机失败',
-            type: SnackBarType.error);
+        showFyToast(context, res.message ?? '确认取机失败', tone: FyTone.danger);
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
   }
 
+  Future<void> _sign() async {
+    final url = await SignatureEditPage.push(context, label: '机主签字');
+    if (url != null && mounted) setState(() => _signature = url);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.92,
-        minChildSize: 0.6,
-        maxChildSize: 0.98,
-        expand: false,
-        builder: (context, scrollController) => ListView(
-          controller: scrollController,
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            Row(
-              children: [
-                Text(
-                  '确认取机 · ${widget.order.orderNo}',
-                  style: AppText.title,
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  icon: const Icon(Icons.close_rounded),
-                ),
+    final c = FyColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FyPressRow(
+          onTap: _submitting ? null : _sign,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+          child: Row(
+            children: [
+              Text(
+                '机主签字 *',
+                style: FyType.text(14, weight: 500, color: c.ink2),
+              ),
+              const Spacer(),
+              if (_signature != null) ...[
+                FyTag('已签字', tone: FyTone.ok),
+                const SizedBox(width: 8),
               ],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: AppTheme.warningOrange.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
-              child: Text(
-                '交机给机主时务必提醒机主确认责任归属。请机主在下方签字确认取机。',
-                style: AppText.captionSm.copyWith(
-                  color: AppTheme.warningOrange,
-                  height: 1.5,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            SignatureField(
-              label: '机主签字',
-              dataUrl: _signature,
-              onChanged: (v) => setState(() => _signature = v),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('取机留证（可选）', style: AppText.titleSm),
-                    const SizedBox(height: AppSpacing.sm),
-                    EvidenceUploadTile(
-                      orderId: widget.order.id,
-                      node: OverhaulConstants.nodeReturn,
-                      maxImages: 4,
-                      buttonLabel: '拍照上传',
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _notesController,
-              decoration: const InputDecoration(
-                labelText: '备注（可选）',
-                alignLabelWithHint: true,
-              ),
-              maxLines: 2,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            ElevatedButton(
-              onPressed: _submitting ? null : _submit,
-              child: Text(_submitting ? '确认中...' : '确认取机'),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
+              FyMono(_signature == null ? '去签字 ›' : '重新签字 ›', size: 12),
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+        // 取机留证是资料区标题 + 上传块
+        Text(
+          '取机留证（可选）',
+          style: FyType.text(14, weight: 500, color: c.ink2),
+        ),
+        const SizedBox(height: 10),
+        EvidenceUploadTile(
+          orderId: widget.order.id,
+          node: OverhaulConstants.nodeReturn,
+          maxImages: 4,
+          buttonLabel: '拍照上传',
+        ),
+        const SizedBox(height: 12),
+        FyField(
+          controller: _notesController,
+          label: '备注（可选）',
+          maxLines: 2,
+        ),
+        const SizedBox(height: 16),
+        FyButton(
+          _submitting ? '确认中...' : '确认取机',
+          large: true,
+          expand: true,
+          busy: _submitting,
+          onPressed: _submitting ? null : _submit,
+        ),
+      ],
     );
   }
 }

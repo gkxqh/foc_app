@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/theme/app_theme.dart';
+import '../../../fy/fy.dart';
 import '../../../providers/overhaul_provider.dart';
 import 'admin_page.dart';
 
@@ -15,12 +15,13 @@ class AdminLoginPage extends StatefulWidget {
 }
 
 class _AdminLoginPageState extends State<AdminLoginPage> {
-  final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _remember = true; // 「保存登录状态」默认勾选，延续历史行为
   bool _submitting = false;
   String? _error;
+  String? _usernameError;
+  String? _passwordError;
 
   @override
   void dispose() {
@@ -30,7 +31,17 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
   }
 
   Future<void> _submit() async {
-    if (_submitting || !_formKey.currentState!.validate()) return;
+    if (_submitting) return;
+    // 校验对齐原表单规则：账号、密码必填
+    final usernameError =
+        _usernameController.text.trim().isEmpty ? '请输入账号' : null;
+    final passwordError =
+        _passwordController.text.isEmpty ? '请输入密码' : null;
+    setState(() {
+      _usernameError = usernameError;
+      _passwordError = passwordError;
+    });
+    if (usernameError != null || passwordError != null) return;
     setState(() {
       _submitting = true;
       _error = null;
@@ -45,7 +56,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
       if (res.success) {
         HapticFeedback.mediumImpact();
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const AdminPage()),
+          FyPageRoute(builder: (_) => const AdminPage()),
         );
       } else {
         setState(() => _error = res.message ?? '登录失败，请检查账号密码');
@@ -58,84 +69,170 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('管理员登录')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: AppSpacing.xl),
-              Icon(
-                Icons.admin_panel_settings_rounded,
-                size: 64,
-                color: const Color(0xFF8E6BB1).withValues(alpha: 0.5),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              const Text(
-                '大修管理后台',
-                textAlign: TextAlign.center,
-                style: AppText.heading,
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              TextFormField(
-                controller: _usernameController,
-                decoration: const InputDecoration(
-                  labelText: '账号',
-                  prefixIcon: Icon(Icons.person_outline_rounded),
-                ),
-                autocorrect: false,
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? '请输入账号' : null,
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _passwordController,
-                decoration: const InputDecoration(
-                  labelText: '密码',
-                  prefixIcon: Icon(Icons.lock_outline_rounded),
-                ),
-                obscureText: true,
-                validator: (v) => (v == null || v.isEmpty) ? '请输入密码' : null,
-                onFieldSubmitted: (_) => _submit(),
-              ),
-              CheckboxListTile(
-                value: _remember,
-                onChanged: (v) => setState(() => _remember = v ?? true),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('保存登录状态'),
-                // 勾选(默认)不显示说明；取消勾选时提示后果
-                subtitle: _remember
-                    ? null
-                    : Text(
-                        '仅本次有效，退出 App 后需重新登录',
-                        style: AppText.captionSm,
-                      ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: AppSpacing.md),
+    return FyPage(
+      en: 'STAFF ADMIN',
+      title: '大修管理后台',
+      body: FyBody(
+        maxWidth: 520,
+        children: [
+          const SizedBox(height: 24),
+          FyPanel(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FyEyebrow('ACCOUNT', slash: true),
+                const SizedBox(height: 4),
                 Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: AppText.caption.copyWith(color: AppTheme.errorRed),
+                  '管理员登录',
+                  style: FyType.disp(
+                    22,
+                    weight: 700,
+                    color: FyColors.of(context).ink,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FyField(
+                  controller: _usernameController,
+                  label: '账号',
+                  hint: '请输入账号',
+                  error: _usernameError,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) {
+                    if (_usernameError != null) {
+                      setState(() => _usernameError = null);
+                    }
+                  },
+                ),
+                const SizedBox(height: 14),
+                _PasswordField(
+                  controller: _passwordController,
+                  error: _passwordError,
+                  onSubmitted: (_) => _submit(),
+                  onChanged: () {
+                    if (_passwordError != null) {
+                      setState(() => _passwordError = null);
+                    }
+                  },
+                ),
+                const SizedBox(height: 6),
+                FyCheckRow(
+                  value: _remember,
+                  onChanged: (v) => setState(() => _remember = v),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '保存登录状态',
+                        style: FyType.text(
+                          14,
+                          weight: 500,
+                          color: FyColors.of(context).ink2,
+                        ),
+                      ),
+                      if (!_remember) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '仅本次有效，退出 App 后需重新登录',
+                          style: FyType.text(
+                            12,
+                            color: FyColors.of(context).dim,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  FyNotice(_error!, tone: FyTone.danger),
+                ],
+                const SizedBox(height: 16),
+                FyButton(
+                  '登录',
+                  large: true,
+                  expand: true,
+                  busy: _submitting,
+                  onPressed: _submitting ? null : _submit,
                 ),
               ],
-              const SizedBox(height: AppSpacing.xl),
-              ElevatedButton(
-                onPressed: _submitting ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF8E6BB1),
-                ),
-                child: Text(_submitting ? '登录中...' : '登录'),
-              ),
-            ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 密码输入框：fy 外壳（FyFieldBox）+ 系统 obscured TextField。
+class _PasswordField extends StatefulWidget {
+  const _PasswordField({
+    required this.controller,
+    required this.error,
+    required this.onSubmitted,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String? error;
+  final ValueChanged<String> onSubmitted;
+  final VoidCallback onChanged;
+
+  @override
+  State<_PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<_PasswordField> {
+  final _focus = FocusNode();
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_syncFocus);
+  }
+
+  void _syncFocus() => setState(() => _focused = _focus.hasFocus);
+
+  @override
+  void dispose() {
+    _focus
+      ..removeListener(_syncFocus)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FyColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('密码', style: FyType.text(14, weight: 500, color: c.ink2)),
+        const SizedBox(height: 8),
+        FyFieldBox(
+          focused: _focused,
+          child: TextField(
+            controller: widget.controller,
+            focusNode: _focus,
+            obscureText: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: widget.onSubmitted,
+            onChanged: (_) => widget.onChanged(),
+            cursorColor: c.accent,
+            style: FyType.text(15, color: c.ink, height: 1.3),
+            decoration: const InputDecoration.collapsed(hintText: '请输入密码'),
           ),
         ),
-      ),
+        if (widget.error != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            widget.error!,
+            style: FyType.text(12, color: c.danger, height: 1.4),
+          ),
+        ],
+      ],
     );
   }
 }

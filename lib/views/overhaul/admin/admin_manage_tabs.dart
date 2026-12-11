@@ -5,12 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../../core/theme/app_theme.dart';
+import '../../../fy/fy.dart';
 import '../../../models/overhaul/overhaul_directory.dart';
 import '../../../services/overhaul_api_service.dart';
-import '../../common/app_snackbar.dart';
-import '../../common/confirm_dialog.dart';
-import '../../common/empty_state.dart';
 
 /// 打开本地文件（CSV 导出预览），失败仅返回 false 交由上层提示
 Future<bool> openOverhaulFile(String path) async {
@@ -51,15 +48,14 @@ class _AdminStatsTabState extends State<AdminStatsTab> {
       _loading = false;
     });
     if (!res.success) {
-      showAppSnackBar(context, res.message ?? '统计加载失败',
-          type: SnackBarType.error);
+      showFyToast(context, res.message ?? '统计加载失败', tone: FyTone.danger);
     }
   }
 
   Future<void> _exportCsv() async {
     final rows = _stats?.rows ?? const [];
     if (rows.isEmpty) {
-      showAppSnackBar(context, '没有可导出的统计数据', type: SnackBarType.warning);
+      showFyToast(context, '没有可导出的统计数据', tone: FyTone.warn);
       return;
     }
     setState(() => _exporting = true);
@@ -94,14 +90,13 @@ class _AdminStatsTabState extends State<AdminStatsTab> {
       if (!mounted) return;
       final opened = await openOverhaulFile(file.path);
       if (!mounted) return;
-      showAppSnackBar(
+      showFyToast(
         context,
         opened ? '已导出：${file.path}' : 'CSV 已生成：${file.path}',
-        type: SnackBarType.success,
       );
     } catch (e) {
       if (mounted) {
-        showAppSnackBar(context, '导出失败：$e', type: SnackBarType.error);
+        showFyToast(context, '导出失败：$e', tone: FyTone.danger);
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -110,128 +105,71 @@ class _AdminStatsTabState extends State<AdminStatsTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _stats == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    final c = FyColors.of(context);
     final rows = _stats?.rows ?? const [];
-    if (rows.isEmpty) {
-      return ListView(
-        children: const [
-          EmptyState(
-            icon: Icons.leaderboard_rounded,
-            title: '暂无统计数据',
-            subtitle: '下拉刷新或等活动结束后查看',
-          ),
-        ],
-      );
-    }
-    return RefreshIndicator(
+
+    return FyBody(
       onRefresh: _load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          Row(
+      children: [
+        if (_loading && _stats == null)
+          Column(
             children: [
-              Text(
-                '技术员 ${_stats?.summaryTechnicians ?? 0} 人 · 接单 ${_stats?.summaryOrders ?? 0} 单',
-                style: AppText.caption.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              const Spacer(),
-              OutlinedButton.icon(
-                onPressed: _exporting ? null : _exportCsv,
-                icon: Icon(Icons.download_rounded, size: 18),
-                label: Text(_exporting ? '导出中...' : '导出 CSV'),
+              FySkeleton(height: 90),
+              const SizedBox(height: 16),
+              FySkeleton(height: 240),
+            ],
+          )
+        else if (rows.isEmpty)
+          FyEmpty(
+            '暂无统计数据',
+            subtitle: '下拉刷新或等活动结束后查看',
+          )
+        else ...[
+          FySection(
+            first: true,
+            en: 'SUMMARY',
+            cn: '汇总',
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: FyStat('${_stats?.summaryTechnicians ?? 0}', '技术员'),
+                  ),
+                  Expanded(
+                    child: FyStat('${_stats?.summaryOrders ?? 0}', '接单量'),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          ...rows.asMap().entries.map(
-                (entry) => _StatRow(
-                  rank: entry.value.rank,
-                  nickname: entry.value.nickname,
-                  campus: entry.value.campus,
-                  orderCount: entry.value.orderCount,
-                  hours: entry.value.hours,
-                  color: _rankColor(entry.key),
-                ),
-              ),
-        ],
-      ),
-    );
-  }
-
-  Color _rankColor(int index) {
-    switch (index) {
-      case 0:
-        return AppTheme.rankGold;
-      case 1:
-        return AppTheme.rankSilver;
-      case 2:
-        return AppTheme.rankBronze;
-      default:
-        return Colors.black26;
-    }
-  }
-}
-
-class _StatRow extends StatelessWidget {
-  const _StatRow({
-    required this.rank,
-    required this.nickname,
-    required this.campus,
-    required this.orderCount,
-    required this.hours,
-    required this.color,
-  });
-
-  final int rank;
-  final String nickname;
-  final String campus;
-  final int orderCount;
-  final String hours;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Card(
-        child: ListTile(
-          leading: CircleAvatar(
-            backgroundColor: color.withValues(alpha: 0.15),
-            child: Text(
-              '$rank',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                color: color.computeLuminance() > 0.5
-                    ? Colors.black
-                    : color,
-              ),
+          FySection(
+            en: 'RANKING',
+            cn: '接单排名',
+            trailing: FyButton(
+              '导出 CSV',
+              kind: FyButtonKind.ghost,
+              icon: Icons.download_rounded,
+              busy: _exporting,
+              onPressed: rows.isEmpty ? null : _exportCsv,
             ),
-          ),
-          title: Text(nickname, style: AppText.bodyLg),
-          subtitle: Text(
-            campus.isEmpty ? '-' : campus,
-            style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-          ),
-          trailing: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                '$orderCount 单',
-                style: AppText.titleSm.copyWith(color: AppTheme.primaryBlue),
-              ),
-              Text(
-                '$hours h',
-                style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
+              for (final r in rows)
+                FyNumberedRow(
+                  no: 'NO.${r.rank.toString().padLeft(2, '0')}',
+                  title: r.nickname,
+                  subtitle: r.campus.isEmpty ? '—' : r.campus,
+                  accentNo: r.rank <= 3,
+                  // 志愿时长沿用服务端口径（单数 × 2h）
+                  trailing: FyMono(
+                    '${r.orderCount} 单 · ${r.hours} h',
+                    size: 12,
+                    color: c.ink2,
+                  ),
+                ),
             ],
           ),
-        ),
-      ),
+        ],
+      ],
     );
   }
 }
@@ -270,73 +208,84 @@ class _AdminActivitiesTabState extends State<AdminActivitiesTab> {
     final nameController = TextEditingController();
     final dateController = TextEditingController();
     final locationController = TextEditingController();
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('创建活动'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: '活动名称 *'),
+    try {
+      final created = await showFySheet<bool>(
+        context,
+        en: 'NEW ACTIVITY',
+        title: '创建活动',
+        children: [
+          Builder(
+            builder: (sheetContext) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FyField(
+                  controller: nameController,
+                  label: '活动名称 *',
+                  hint: '如 2026 冬季大修',
+                ),
+                const SizedBox(height: 12),
+                FyField(
+                  controller: dateController,
+                  label: '活动日期',
+                  hint: '如 2026.11',
+                ),
+                const SizedBox(height: 12),
+                FyField(controller: locationController, label: '地点'),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FyButton(
+                        '取消',
+                        kind: FyButtonKind.ghost,
+                        onPressed: () =>
+                            Navigator.of(sheetContext).pop(false),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FyButton(
+                        '创建',
+                        onPressed: () =>
+                            Navigator.of(sheetContext).pop(true),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: dateController,
-              decoration: const InputDecoration(
-                labelText: '活动日期',
-                hintText: '如 2026.11',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: locationController,
-              decoration: const InputDecoration(labelText: '地点'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          ElevatedButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(true),
-            child: const Text('创建'),
           ),
         ],
-      ),
-    );
-    final name = nameController.text.trim();
-    final date = dateController.text.trim();
-    final location = locationController.text.trim();
-    nameController.dispose();
-    dateController.dispose();
-    locationController.dispose();
-    if (created != true || !mounted) return;
-    if (name.isEmpty) {
-      showAppSnackBar(context, '活动名称不能为空', type: SnackBarType.error);
-      return;
-    }
-    setState(() => _creating = true);
-    try {
-      final res = await _api.activityCreate({
-        'name': name,
-        if (date.isNotEmpty) 'activity_date': date,
-        if (location.isNotEmpty) 'location': location,
-      });
-      if (!mounted) return;
-      if (res.success) {
-        showAppSnackBar(context, '活动已创建', type: SnackBarType.success);
-        _load();
-      } else {
-        showAppSnackBar(context, res.message ?? '创建失败', type: SnackBarType.error);
+      );
+      final name = nameController.text.trim();
+      final date = dateController.text.trim();
+      final location = locationController.text.trim();
+      if (created != true || !mounted) return;
+      if (name.isEmpty) {
+        showFyToast(context, '活动名称不能为空', tone: FyTone.danger);
+        return;
+      }
+      setState(() => _creating = true);
+      try {
+        final res = await _api.activityCreate({
+          'name': name,
+          if (date.isNotEmpty) 'activity_date': date,
+          if (location.isNotEmpty) 'location': location,
+        });
+        if (!mounted) return;
+        if (res.success) {
+          showFyToast(context, '活动已创建');
+          _load();
+        } else {
+          showFyToast(context, res.message ?? '创建失败', tone: FyTone.danger);
+        }
+      } finally {
+        if (mounted) setState(() => _creating = false);
       }
     } finally {
-      if (mounted) setState(() => _creating = false);
+      nameController.dispose();
+      dateController.dispose();
+      locationController.dispose();
     }
   }
 
@@ -344,37 +293,39 @@ class _AdminActivitiesTabState extends State<AdminActivitiesTab> {
     final res = await _api.activitySetCurrent(activity.id);
     if (!mounted) return;
     if (res.success) {
-      showAppSnackBar(context, '已设为当前活动', type: SnackBarType.success);
+      showFyToast(context, '已设为当前活动');
       _load();
     } else {
-      showAppSnackBar(context, res.message ?? '操作失败', type: SnackBarType.error);
+      showFyToast(context, res.message ?? '操作失败', tone: FyTone.danger);
     }
   }
 
   Future<void> _clearCurrent() async {
-    final ok = await showConfirmDialog(
+    final ok = await showFyConfirm(
       context,
+      en: 'ACTIVITY',
       title: '取消当前活动',
-      content: '取消后接机开单入口将关闭，确定继续？',
+      body: '取消后接机开单入口将关闭，确定继续？',
       danger: true,
     );
     if (!ok) return;
     final res = await _api.activityClearCurrent();
     if (!mounted) return;
     if (res.success) {
-      showAppSnackBar(context, '已取消当前活动', type: SnackBarType.success);
+      showFyToast(context, '已取消当前活动');
       _load();
     } else {
-      showAppSnackBar(context, res.message ?? '操作失败', type: SnackBarType.error);
+      showFyToast(context, res.message ?? '操作失败', tone: FyTone.danger);
     }
   }
 
   Future<void> _toggleLock(OverhaulActivity activity) async {
     final locking = !activity.getIsLocked;
-    final ok = await showConfirmDialog(
+    final ok = await showFyConfirm(
       context,
+      en: 'ACTIVITY',
       title: locking ? '锁定活动' : '解锁活动',
-      content: locking
+      body: locking
           ? '锁定「${activity.name}」后将关闭接机开单入口，且不能被其它活动切换，确定锁定？'
           : '解锁「${activity.name}」后将恢复开单与切换能力。',
       danger: locking,
@@ -383,165 +334,113 @@ class _AdminActivitiesTabState extends State<AdminActivitiesTab> {
     final res = await _api.activitySetLock(activity.id, locking);
     if (!mounted) return;
     if (res.success) {
-      showAppSnackBar(
-        context,
-        locking ? '已锁定' : '已解锁',
-        type: SnackBarType.success,
-      );
+      showFyToast(context, locking ? '已锁定' : '已解锁');
       _load();
     } else {
-      showAppSnackBar(context, res.message ?? '操作失败', type: SnackBarType.error);
+      showFyToast(context, res.message ?? '操作失败', tone: FyTone.danger);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _activities.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    return RefreshIndicator(
+    final c = FyColors.of(context);
+    return FyBody(
       onRefresh: _load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: ElevatedButton.icon(
+      children: [
+        if (_loading && _activities.isEmpty)
+          Column(
+            children: [
+              FySkeleton(height: 110),
+              const SizedBox(height: 10),
+              FySkeleton(height: 110),
+            ],
+          )
+        else
+          FySection(
+            first: true,
+            en: 'ACTIVITIES',
+            cn: '活动列表',
+            trailing: FyButton(
+              '创建活动',
+              icon: Icons.add_rounded,
+              busy: _creating,
               onPressed: _creating ? null : _create,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('创建活动'),
             ),
+            children: _activities.isEmpty
+                ? [
+                    FyEmpty('暂无活动', subtitle: '创建一个活动后即可接机开单'),
+                  ]
+                : [
+                    for (final activity in _activities)
+                      _activityCard(activity, c),
+                  ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          ..._activities.map(
-            (activity) => _ActivityCard(
-              activity: activity,
-              onSetCurrent: () => _setCurrent(activity),
-              onClearCurrent: _clearCurrent,
-              onToggleLock: () => _toggleLock(activity),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
-}
 
-class _ActivityCard extends StatelessWidget {
-  const _ActivityCard({
-    required this.activity,
-    required this.onSetCurrent,
-    required this.onClearCurrent,
-    required this.onToggleLock,
-  });
-
-  final OverhaulActivity activity;
-  final VoidCallback onSetCurrent;
-  final VoidCallback onClearCurrent;
-  final VoidCallback onToggleLock;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _activityCard(OverhaulActivity activity, FyColors c) {
+    final isCurrent = activity.getIsCurrent;
+    final locked = activity.getIsLocked;
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(activity.name, style: AppText.title),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: FyPanel(
+        padding: const EdgeInsets.all(14),
+        accentEdge: isCurrent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    activity.name,
+                    style: FyType.text(15, weight: 700, color: c.ink),
                   ),
-                  if (activity.getIsCurrent)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color:
-                            AppTheme.primaryBlue.withValues(alpha: 0.14),
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.badge),
-                      ),
-                      child: const Text(
-                        '当前',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryBlue,
-                        ),
-                      ),
-                    ),
-                  if (activity.getIsLocked) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color:
-                            AppTheme.errorRed.withValues(alpha: 0.12),
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.badge),
-                      ),
-                      child: Text(
-                        '已锁定',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.errorRed,
-                        ),
-                      ),
-                    ),
-                  ],
+                ),
+                if (isCurrent) const FyTag('当前', tone: FyTone.accent),
+                if (locked) ...[
+                  const SizedBox(width: 6),
+                  const FyTag('已锁定', tone: FyTone.danger),
                 ],
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                [
-                  if (activity.activityDate.isNotEmpty) activity.activityDate,
-                  if (activity.location.isNotEmpty) activity.location,
-                  '${activity.orderCount} 单',
-                ].join(' · '),
-                style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  if (!activity.getIsCurrent)
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: onSetCurrent,
-                        child: const Text('设为当前'),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: onClearCurrent,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.errorRed,
+              ],
+            ),
+            const SizedBox(height: 4),
+            FyMono(
+              [
+                if (activity.activityDate.isNotEmpty) activity.activityDate,
+                if (activity.location.isNotEmpty) activity.location,
+                '${activity.orderCount} 单',
+              ].join(' / '),
+              size: 11,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: isCurrent
+                      ? FyButton(
+                          '取消当前',
+                          kind: FyButtonKind.danger,
+                          onPressed: _clearCurrent,
+                        )
+                      : FyButton(
+                          '设为当前',
+                          kind: FyButtonKind.ghost,
+                          onPressed: () => _setCurrent(activity),
                         ),
-                        child: const Text('取消当前'),
-                      ),
-                    ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: onToggleLock,
-                      child: Text(activity.getIsLocked ? '解锁' : '锁定'),
-                    ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FyButton(
+                    locked ? '解锁' : '锁定',
+                    kind: FyButtonKind.ghost,
+                    onPressed: () => _toggleLock(activity),
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -580,143 +479,162 @@ class _AdminShiftCodesTabState extends State<AdminShiftCodesTab> {
   Future<void> _create() async {
     final codeController = TextEditingController();
     final labelController = TextEditingController();
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('生成值班码'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: codeController,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: '值班码 *'),
+    try {
+      final created = await showFySheet<bool>(
+        context,
+        en: 'SHIFT CODE',
+        title: '生成值班码',
+        children: [
+          Builder(
+            builder: (sheetContext) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FyField(controller: codeController, label: '值班码 *'),
+                const SizedBox(height: 12),
+                FyField(
+                  controller: labelController,
+                  label: '备注',
+                  hint: '如：11.15 上午 1号位',
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FyButton(
+                        '取消',
+                        kind: FyButtonKind.ghost,
+                        onPressed: () =>
+                            Navigator.of(sheetContext).pop(false),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FyButton(
+                        '生成',
+                        onPressed: () =>
+                            Navigator.of(sheetContext).pop(true),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: labelController,
-              decoration: const InputDecoration(
-                labelText: '备注（如：11.15 上午 1号位）',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('生成'),
           ),
         ],
-      ),
-    );
-    final code = codeController.text.trim();
-    final label = labelController.text.trim();
-    codeController.dispose();
-    labelController.dispose();
-    if (created != true || !mounted) return;
-    if (code.isEmpty) {
-      showAppSnackBar(context, '值班码不能为空', type: SnackBarType.error);
-      return;
-    }
-    final res = await _api.shiftCodeCreate({
-      'code': code,
-      if (label.isNotEmpty) 'label': label,
-    });
-    if (!mounted) return;
-    if (res.success) {
-      showAppSnackBar(context, '值班码已生成', type: SnackBarType.success);
-      _load();
-    } else {
-      showAppSnackBar(context, res.message ?? '生成失败', type: SnackBarType.error);
+      );
+      final code = codeController.text.trim();
+      final label = labelController.text.trim();
+      if (created != true || !mounted) return;
+      if (code.isEmpty) {
+        showFyToast(context, '值班码不能为空', tone: FyTone.danger);
+        return;
+      }
+      final res = await _api.shiftCodeCreate({
+        'code': code,
+        if (label.isNotEmpty) 'label': label,
+      });
+      if (!mounted) return;
+      if (res.success) {
+        showFyToast(context, '值班码已生成');
+        _load();
+      } else {
+        showFyToast(context, res.message ?? '生成失败', tone: FyTone.danger);
+      }
+    } finally {
+      codeController.dispose();
+      labelController.dispose();
     }
   }
 
   Future<void> _disable(OverhaulShiftCode code) async {
-    final ok = await showConfirmDialog(
+    final ok = await showFyConfirm(
       context,
+      en: 'SHIFT CODE',
       title: '禁用值班码',
-      content: '禁用后「${code.code}」将无法登录，确定禁用？',
+      body: '禁用后「${code.code}」将无法登录，确定禁用？',
       danger: true,
     );
     if (!ok) return;
     final res = await _api.shiftCodeDisable(code.id);
     if (!mounted) return;
     if (res.success) {
-      showAppSnackBar(context, '已禁用', type: SnackBarType.success);
+      showFyToast(context, '已禁用');
       _load();
     } else {
-      showAppSnackBar(context, res.message ?? '操作失败', type: SnackBarType.error);
+      showFyToast(context, res.message ?? '操作失败', tone: FyTone.danger);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _codes.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    return RefreshIndicator(
+    final c = FyColors.of(context);
+    return FyBody(
       onRefresh: _load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: ElevatedButton.icon(
+      children: [
+        if (_loading && _codes.isEmpty)
+          Column(
+            children: [
+              FySkeleton(height: 64),
+              const SizedBox(height: 10),
+              FySkeleton(height: 64),
+            ],
+          )
+        else
+          FySection(
+            first: true,
+            en: 'SHIFT CODES',
+            cn: '值班码',
+            trailing: FyButton(
+              '生成值班码',
+              icon: Icons.add_rounded,
               onPressed: _create,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('生成值班码'),
+            ),
+            children: _codes.isEmpty
+                ? [FyEmpty('暂无值班码')]
+                : [for (final code in _codes) _codeRow(code, c)],
+          ),
+      ],
+    );
+  }
+
+  Widget _codeRow(OverhaulShiftCode code, FyColors c) {
+    final disabled = code.getDisabled;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.rule)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FyMono(
+                  code.code,
+                  size: 15,
+                  weight: 600,
+                  color: disabled ? c.gray : c.ink,
+                ),
+                const SizedBox(height: 2),
+                FyMono(
+                  [
+                    if (code.label.isNotEmpty) code.label,
+                    code.createdAt,
+                  ].join(' / '),
+                  size: 11,
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          if (_codes.isEmpty)
-            const EmptyState(
-              icon: Icons.badge_rounded,
-              title: '暂无值班码',
-            )
+          const SizedBox(width: 10),
+          if (disabled)
+            const FyTag('已禁用', tone: FyTone.neutral)
           else
-            ..._codes.map(
-              (code) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Card(
-                  child: ListTile(
-                    title: Text(
-                      code.code,
-                      style: AppText.bodyLg.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: code.getDisabled
-                            ? Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.75)
-                            : AppTheme.primaryBlue,
-                      ),
-                    ),
-                    subtitle: Text(
-                      [
-                        if (code.label.isNotEmpty) code.label,
-                        code.createdAt,
-                      ].join(' · '),
-                      style: AppText.captionSm.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    trailing: code.getDisabled
-                        ? Text(
-                            '已禁用',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-                            ),
-                          )
-                        : TextButton(
-                            onPressed: () => _disable(code),
-                            child: const Text('禁用'),
-                          ),
-                  ),
-                ),
-              ),
+            FyButton(
+              '禁用',
+              kind: FyButtonKind.danger,
+              onPressed: () => _disable(code),
             ),
         ],
       ),
@@ -765,68 +683,79 @@ class _AdminTechniciansTabState extends State<AdminTechniciansTab> {
     final nameController = TextEditingController();
     final phoneController = TextEditingController();
     final campusController = TextEditingController();
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('新增技术员'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: '昵称 *'),
+    try {
+      final created = await showFySheet<bool>(
+        context,
+        en: 'NEW TECHNICIAN',
+        title: '新增技术员',
+        children: [
+          Builder(
+            builder: (sheetContext) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FyField(controller: nameController, label: '昵称 *'),
+                const SizedBox(height: 12),
+                FyField(
+                  controller: phoneController,
+                  label: '手机号',
+                  keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: 12),
+                FyField(
+                  controller: campusController,
+                  label: '校区',
+                  hint: '江安 / 望江',
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FyButton(
+                        '取消',
+                        kind: FyButtonKind.ghost,
+                        onPressed: () =>
+                            Navigator.of(sheetContext).pop(false),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FyButton(
+                        '新增',
+                        onPressed: () =>
+                            Navigator.of(sheetContext).pop(true),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: '手机号'),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: campusController,
-              decoration: const InputDecoration(
-                labelText: '校区',
-                hintText: '江安 / 望江',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('新增'),
           ),
         ],
-      ),
-    );
-    final name = nameController.text.trim();
-    final phone = phoneController.text.trim();
-    final campus = campusController.text.trim();
-    nameController.dispose();
-    phoneController.dispose();
-    campusController.dispose();
-    if (created != true || !mounted) return;
-    if (name.isEmpty) {
-      showAppSnackBar(context, '昵称不能为空', type: SnackBarType.error);
-      return;
-    }
-    final res = await _api.technicianCreate({
-      'display_name': name,
-      if (phone.isNotEmpty) 'phone': phone,
-      if (campus.isNotEmpty) 'campus': campus,
-    });
-    if (!mounted) return;
-    if (res.success) {
-      showAppSnackBar(context, '技术员已新增', type: SnackBarType.success);
-      _load();
-    } else {
-      showAppSnackBar(context, res.message ?? '新增失败', type: SnackBarType.error);
+      );
+      final name = nameController.text.trim();
+      final phone = phoneController.text.trim();
+      final campus = campusController.text.trim();
+      if (created != true || !mounted) return;
+      if (name.isEmpty) {
+        showFyToast(context, '昵称不能为空', tone: FyTone.danger);
+        return;
+      }
+      final res = await _api.technicianCreate({
+        'display_name': name,
+        if (phone.isNotEmpty) 'phone': phone,
+        if (campus.isNotEmpty) 'campus': campus,
+      });
+      if (!mounted) return;
+      if (res.success) {
+        showFyToast(context, '技术员已新增');
+        _load();
+      } else {
+        showFyToast(context, res.message ?? '新增失败', tone: FyTone.danger);
+      }
+    } finally {
+      nameController.dispose();
+      phoneController.dispose();
+      campusController.dispose();
     }
   }
 
@@ -835,47 +764,60 @@ class _AdminTechniciansTabState extends State<AdminTechniciansTab> {
     if (!mounted) return;
     final token = res.data?['bind_token']?.toString() ?? '';
     if (!res.success || token.isEmpty) {
-      showAppSnackBar(context, res.message ?? '生成绑定码失败',
-          type: SnackBarType.error);
+      showFyToast(context, res.message ?? '生成绑定码失败', tone: FyTone.danger);
       return;
     }
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('${tech.displayName} 的绑定码'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SelectableText(
-              token,
-              style: AppText.heading.copyWith(
-                color: AppTheme.primaryBlue,
+    await showFySheet<void>(
+      context,
+      en: 'BIND TOKEN',
+      title: '${tech.displayName} 的绑定码',
+      children: [
+        Builder(
+          builder: (sheetContext) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: SelectableText(
+                  token,
+                  textAlign: TextAlign.center,
+                  style: FyType.mono(
+                    24,
+                    weight: 600,
+                    spacing: 3,
+                    color: FyColors.of(context).accentInk,
+                  ),
+                ),
               ),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: AppSpacing.md),
-            Text(
-              '让技术员在技术员入口使用「绑定码绑定」完成自助绑定',
-              style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('关闭'),
+              const SizedBox(height: 12),
+              Text(
+                '让技术员在技术员入口使用「绑定码绑定」完成自助绑定',
+                textAlign: TextAlign.center,
+                style: FyType.text(
+                  13,
+                  color: FyColors.of(context).dim,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 16),
+              FyButton(
+                '关闭',
+                kind: FyButtonKind.ghost,
+                expand: true,
+                onPressed: () => Navigator.of(sheetContext).pop(),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Future<void> _importFyUsers() async {
-    final ok = await showConfirmDialog(
+    final ok = await showFyConfirm(
       context,
+      en: 'IMPORT',
       title: '从云上飞扬导入',
-      content: '将云上飞扬用户表中符合技术员条件的用户导入大修系统，已存在的自动跳过，继续？',
+      body: '将云上飞扬用户表中符合技术员条件的用户导入大修系统，已存在的自动跳过，继续？',
     );
     if (!ok) return;
     setState(() => _importing = true);
@@ -885,14 +827,10 @@ class _AdminTechniciansTabState extends State<AdminTechniciansTab> {
       if (res.success) {
         final imported = res.data?['imported_count'];
         final skipped = res.data?['skipped_count'];
-        showAppSnackBar(
-          context,
-          '导入 ${imported ?? 0} 人，跳过 ${skipped ?? 0} 人',
-          type: SnackBarType.success,
-        );
+        showFyToast(context, '导入 ${imported ?? 0} 人，跳过 ${skipped ?? 0} 人');
         _load();
       } else {
-        showAppSnackBar(context, res.message ?? '导入失败', type: SnackBarType.error);
+        showFyToast(context, res.message ?? '导入失败', tone: FyTone.danger);
       }
     } finally {
       if (mounted) setState(() => _importing = false);
@@ -901,9 +839,7 @@ class _AdminTechniciansTabState extends State<AdminTechniciansTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _technicians.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    final c = FyColors.of(context);
     final query = _searchController.text.trim();
     final filtered = query.isEmpty
         ? _technicians
@@ -916,106 +852,109 @@ class _AdminTechniciansTabState extends State<AdminTechniciansTab> {
             )
             .toList();
 
-    return RefreshIndicator(
+    return FyBody(
       onRefresh: _load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
+      children: [
+        if (_loading && _technicians.isEmpty)
+          Column(
+            children: [
+              FySkeleton(height: 64),
+              const SizedBox(height: 10),
+              FySkeleton(height: 64),
+            ],
+          )
+        else ...[
+          FySearchField(
+            controller: _searchController,
+            hint: '搜索技术员',
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: '搜索技术员',
-                    prefixIcon: Icon(Icons.search_rounded),
-                    isDense: true,
-                  ),
+                child: FyButton(
+                  '新增技术员',
+                  icon: Icons.person_add_alt,
+                  onPressed: _create,
                 ),
               ),
-              SizedBox(width: AppSpacing.sm),
-              PopupMenuButton<String>(
-                onSelected: (action) {
-                  switch (action) {
-                    case 'create':
-                      _create();
-                    case 'import':
-                      _importFyUsers();
-                  }
-                },
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'create', child: Text('新增技术员')),
-                  PopupMenuItem(value: 'import', child: Text('从云上飞扬导入')),
-                ],
-                child: Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm + 2),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryBlue,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                  child: _importing
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.more_vert_rounded,
-                          size: 18,
-                          color: Colors.white,
-                        ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FyButton(
+                  '从云上飞扬导入',
+                  kind: FyButtonKind.ghost,
+                  busy: _importing,
+                  onPressed: _importing ? null : _importFyUsers,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          if (filtered.isEmpty)
-            const EmptyState(
-              icon: Icons.group_rounded,
-              title: '没有匹配的技术员',
-            )
-          else
-            ...filtered.map(
-              (tech) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Card(
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor:
-                          AppTheme.primaryBlue.withValues(alpha: 0.13),
-                      child: Text(
-                        tech.displayName.isNotEmpty
-                            ? tech.displayName.characters.first
-                            : '?',
-                        style: const TextStyle(
-                          color: AppTheme.primaryBlue,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    title: Text(tech.displayName, style: AppText.bodyLg),
-                    subtitle: Text(
-                      [
-                        if (tech.campus.isNotEmpty) tech.campus,
-                        if (tech.phone.isNotEmpty) tech.phone,
-                      ].join(' · '),
-                      style: AppText.captionSm.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    trailing: TextButton(
-                      onPressed: () => _bindToken(tech),
-                      child: const Text('绑定码'),
-                    ),
-                  ),
-                ),
-              ),
+          const SizedBox(height: 16),
+          FySection(
+            first: true,
+            en: 'ROSTER',
+            cn: '技术员名册',
+            children: filtered.isEmpty
+                ? [FyEmpty('没有匹配的技术员')]
+                : [for (final tech in filtered) _techRow(tech, c)],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _techRow(OverhaulTechnician tech, FyColors c) {
+    final initial = tech.displayName.isNotEmpty
+        ? tech.displayName.characters.first
+        : '?';
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.rule)),
+      ),
+      child: Row(
+        children: [
+          // 名册小块：直角细线框 + 首字（不用圆形头像）
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: c.panel2,
+              border: Border.all(color: c.rule),
             ),
+            child: Text(
+              initial,
+              style: FyType.disp(16, weight: 700, color: c.accentInk),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tech.displayName,
+                  style: FyType.text(14, weight: 600, color: c.ink),
+                ),
+                const SizedBox(height: 2),
+                FyMono(
+                  [
+                    if (tech.campus.isNotEmpty) tech.campus,
+                    if (tech.phone.isNotEmpty) tech.phone,
+                  ].join(' / '),
+                  size: 11,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          FyButton(
+            '绑定码',
+            kind: FyButtonKind.ghost,
+            onPressed: () => _bindToken(tech),
+          ),
         ],
       ),
     );

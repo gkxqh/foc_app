@@ -5,10 +5,9 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/overhaul_constants.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../fy/fy.dart';
 import '../../../providers/overhaul_provider.dart';
 import '../../../services/overhaul_api_service.dart';
-import '../../common/app_snackbar.dart';
 
 /// 扫二维码领取工单：对准 6 号位屏幕上的领取二维码，
 /// 或手动粘贴完整链接 / 领取码。成功后回到工作台刷新。
@@ -53,10 +52,11 @@ class _TechScanClaimPageState extends State<TechScanClaimPage> {
         _handled = true;
         HapticFeedback.mediumImpact();
         if (mounted) {
-          final messenger = ScaffoldMessenger.of(context);
           final navigator = Navigator.of(context);
           await context.read<OverhaulProvider>().loadTechOrders(force: true);
-          showAppSnackBarOn(messenger, '领取成功', type: SnackBarType.success);
+          if (!mounted) return;
+          // 轻提示走全局 Overlay：pop 后仍可见
+          showFyToast(context, '领取成功', tone: FyTone.ok);
           navigator.pop(true);
         }
       } else {
@@ -74,8 +74,10 @@ class _TechScanClaimPageState extends State<TechScanClaimPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('扫二维码领取')),
+    final c = FyColors.of(context);
+    return FyPage(
+      en: 'CLAIM',
+      title: '扫二维码领取',
       body: Column(
         children: [
           Expanded(
@@ -100,8 +102,7 @@ class _TechScanClaimPageState extends State<TechScanClaimPage> {
                       width: 240,
                       height: 240,
                       decoration: BoxDecoration(
-                        border: Border.all(color: Colors.white70, width: 2),
-                        borderRadius: BorderRadius.circular(AppRadius.card),
+                        border: Border.all(color: c.paper.withValues(alpha: 0.7), width: 2),
                       ),
                     ),
                   ),
@@ -109,20 +110,17 @@ class _TechScanClaimPageState extends State<TechScanClaimPage> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  top: AppSpacing.lg,
+                  top: 16,
                   child: Center(
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.sm,
+                        horizontal: 14,
+                        vertical: 8,
                       ),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                      ),
-                      child: const Text(
+                      color: c.ink,
+                      child: Text(
                         '对准 6 号位屏幕上的领取二维码',
-                        style: TextStyle(color: Colors.white, fontSize: 13),
+                        style: FyType.text(13, color: c.paper),
                       ),
                     ),
                   ),
@@ -130,39 +128,33 @@ class _TechScanClaimPageState extends State<TechScanClaimPage> {
               ],
             ),
           ),
+          // 粘贴领取码面板
           Container(
-            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
-              color: Theme.of(context).cardTheme.color,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppRadius.modal),
-              ),
+              color: c.panel,
+              border: Border(top: BorderSide(color: c.rule)),
             ),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
+                FyField(
                   controller: _manualController,
-                  decoration: const InputDecoration(
-                    labelText: '或粘贴领取码 / 二维码链接',
-                    hintText: '完整链接或领取码',
-                  ),
-                  autocorrect: false,
+                  label: '或粘贴领取码 / 二维码链接',
+                  hint: '完整链接或领取码',
                 ),
-                const SizedBox(height: AppSpacing.md),
-                ElevatedButton(
-                  onPressed: _submitting
-                      ? null
-                      : () => _claim(_manualController.text),
-                  child: Text(_submitting ? '领取中...' : '领取'),
+                const SizedBox(height: 12),
+                FyButton(
+                  '领取',
+                  large: true,
+                  expand: true,
+                  busy: _submitting,
+                  onPressed: _submitting ? null : () => _claim(_manualController.text),
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    _error!,
-                    style: AppText.caption.copyWith(color: AppTheme.errorRed),
-                  ),
+                  const SizedBox(height: 8),
+                  FyMsg(_error!),
                 ],
               ],
             ),

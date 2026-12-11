@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/theme/app_theme.dart';
-import '../../common/app_snackbar.dart';
+import '../../../fy/fy.dart';
 
 /// 全屏手写签字页（银行 App 式交互）：
 /// 签字独占整页画布，不与外层滚动容器抢手势；笔画重绘收敛在画布子树内保证流畅。
@@ -47,7 +46,7 @@ class _SignatureEditPageState extends State<SignatureEditPage> {
     if (!mounted) return;
     if (dataUrl == null) {
       setState(() => _confirming = false);
-      showAppSnackBar(context, '签字生成失败，请重试', type: SnackBarType.error);
+      showFyToast(context, '签字生成失败，请重试', tone: FyTone.danger);
       return;
     }
     HapticFeedback.mediumImpact();
@@ -56,57 +55,46 @@ class _SignatureEditPageState extends State<SignatureEditPage> {
 
   @override
   Widget build(BuildContext context) {
-    final subColor = Theme.of(context).colorScheme.onSurfaceVariant;
+    final c = FyColors.of(context);
     final hasInk = _canvasKey.currentState?.hasInk ?? false;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.label),
-        actions: [
-          TextButton(
-            onPressed: () => _canvasKey.currentState?.clear(),
-            child: const Text('清除'),
-          ),
-        ],
-      ),
+    return FyPage(
+      en: 'SIGNATURE',
+      title: widget.label,
+      actions: [
+        FyButton('清除', kind: FyButtonKind.ghost, onPressed: () => _canvasKey.currentState?.clear()),
+      ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              0,
-            ),
-            child: Text(
-              '请在下方白色区域内手写签名，写完点击「确认签名」',
-              style: AppText.captionSm.copyWith(color: subColor),
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: FyMono('请在下方白色区域内手写签名，写完点击「确认签名」', size: 11, color: c.dim),
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: _SignatureCanvas(
-                key: _canvasKey,
-                onInkChanged: (_) => setState(() {}),
+              padding: const EdgeInsets.all(16),
+              // 白底画布 + 细线框：签字是资料区，不切角
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: c.rule, width: Fy.hairline),
+                ),
+                child: _SignatureCanvas(
+                  key: _canvasKey,
+                  onInkChanged: (_) => setState(() {}),
+                ),
               ),
             ),
           ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                AppSpacing.lg,
-              ),
-              child: ElevatedButton(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: FyButton(
+                _confirming ? '生成签名中...' : '确认签名',
+                large: true,
+                expand: true,
+                busy: _confirming,
                 onPressed: hasInk && !_confirming ? _confirm : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryBlue,
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                child: Text(_confirming ? '生成签名中...' : '确认签名'),
               ),
             ),
           ),
@@ -184,41 +172,35 @@ class _SignatureCanvasState extends State<_SignatureCanvas> {
 
   @override
   Widget build(BuildContext context) {
-    final outline = Theme.of(context).colorScheme.outlineVariant;
+    // 外层已提供白底与细线框，画布本身铺满即可
     return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: outline),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+      color: Colors.white,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onPanStart: _onPanStart,
         onPanUpdate: _onPanUpdate,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              RepaintBoundary(
-                key: SignatureEditPage.canvasBoundaryKey,
-                child: CustomPaint(
-                  painter: _SignatureCanvasPainter(strokes: _strokes),
-                  size: Size.infinite,
-                  isComplex: true,
-                  willChange: true,
-                ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            RepaintBoundary(
+              key: SignatureEditPage.canvasBoundaryKey,
+              child: CustomPaint(
+                painter: _SignatureCanvasPainter(strokes: _strokes),
+                size: Size.infinite,
+                isComplex: true,
+                willChange: true,
               ),
-              if (!_hasInk)
-                const IgnorePointer(
-                  child: Center(
-                    child: Text(
-                      '请在此区域内手写签名',
-                      style: TextStyle(fontSize: 14, color: Color(0xFFB0B8C4)),
-                    ),
+            ),
+            if (!_hasInk)
+              const IgnorePointer(
+                child: Center(
+                  child: Text(
+                    '请在此区域内手写签名',
+                    style: TextStyle(fontSize: 14, color: Color(0xFFB0B8C4)),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

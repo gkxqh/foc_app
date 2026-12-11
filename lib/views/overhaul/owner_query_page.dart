@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/theme/app_theme.dart';
-import '../../../models/overhaul/overhaul_order.dart';
-import '../../../services/overhaul_api_service.dart';
-import '../common/app_snackbar.dart';
-import '../common/empty_state.dart';
-import '../common/staggered_in.dart';
+import '../../fy/fy.dart';
+import '../../models/overhaul/overhaul_order.dart';
+import '../../services/overhaul_api_service.dart';
 import './widgets/overhaul_status_pill.dart';
 
 /// 机主查询：手机号查本人大修订单（免登录，含备用联系人号匹配提示）。
@@ -18,10 +15,10 @@ class OwnerQueryPage extends StatefulWidget {
 }
 
 class _OwnerQueryPageState extends State<OwnerQueryPage> {
-  final _formKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
   bool _searching = false;
   bool _searched = false;
+  String? _phoneError;
   String _phoneMask = '';
   List<OverhaulOrder> _orders = [];
 
@@ -32,7 +29,14 @@ class _OwnerQueryPageState extends State<OwnerQueryPage> {
   }
 
   Future<void> _submit() async {
-    if (_searching || !_formKey.currentState!.validate()) return;
+    if (_searching) return;
+    // 与原表单校验一致：手机号必填
+    final phone = _phoneController.text.trim();
+    if (phone.isEmpty) {
+      setState(() => _phoneError = '请输入手机号');
+      return;
+    }
+    setState(() => _phoneError = null);
     setState(() => _searching = true);
     try {
       final res = await OverhaulApiService().customerLookup(
@@ -60,10 +64,10 @@ class _OwnerQueryPageState extends State<OwnerQueryPage> {
         // 对机主展示统一收敛为友好提示
         final isNetworkError =
             res.statusCode == 0 || (res.message?.contains('XMLHttpRequest') ?? false);
-        showAppSnackBar(
+        showFyToast(
           context,
           isNetworkError ? '网络异常，请稍后重试' : (res.message ?? '查询失败，请稍后重试'),
-          type: SnackBarType.error,
+          tone: FyTone.danger,
         );
       }
     } finally {
@@ -73,61 +77,58 @@ class _OwnerQueryPageState extends State<OwnerQueryPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('机主查询')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+    return FyPage(
+      en: 'OWNER QUERY',
+      title: '机主查询',
+      body: FyBody(
+        maxWidth: 720,
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextFormField(
-                      controller: _phoneController,
-                      decoration: const InputDecoration(
-                        labelText: '手机号',
-                        prefixIcon: Icon(Icons.phone_iphone_rounded),
-                      ),
-                      keyboardType: TextInputType.phone,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(11),
-                      ],
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? '请输入手机号' : null,
-                      onFieldSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    ElevatedButton(
-                      onPressed: _searching ? null : _submit,
-                      child: Text(_searching ? '查询中...' : '查询订单'),
-                    ),
-                  ],
-                ),
+          FySection(
+            en: 'LOOKUP',
+            cn: '手机号查询订单',
+            first: true,
+            children: [
+              FyField(
+                controller: _phoneController,
+                label: '手机号',
+                hint: '报修时登记的手机号',
+                error: _phoneError,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(11),
+                ],
+                onChanged: (_) {
+                  if (_phoneError != null) {
+                    setState(() => _phoneError = null);
+                  }
+                },
               ),
-            ),
+              const SizedBox(height: 14),
+              FyButton(
+                '查询订单',
+                large: true,
+                expand: true,
+                busy: _searching,
+                onPressed: _searching ? null : _submit,
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-          if (_searched && _orders.isNotEmpty) ...[
-            Text(
-              '$_phoneMask 的订单',
-              style: AppText.title,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            ..._orders.asMap().entries.map(
-                  (entry) => StaggeredIn(
-                    index: entry.key,
-                    child: _QueryOrderCard(order: entry.value),
+          if (_searched && _orders.isNotEmpty)
+            FySection(
+              en: 'RESULTS',
+              cn: '$_phoneMask 的订单',
+              children: [
+                for (var i = 0; i < _orders.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: i == _orders.length - 1 ? 0 : 12),
+                    child: _QueryOrderCard(order: _orders[i]),
                   ),
-                ),
-          ] else if (_searched && _orders.isEmpty)
-            const EmptyState(
-              icon: Icons.search_off_rounded,
-              title: '未查询到订单',
+              ],
+            )
+          else if (_searched && _orders.isEmpty)
+            const FyEmpty(
+              '未查询到订单',
               subtitle: '请确认报修时登记的手机号',
             ),
         ],
@@ -136,6 +137,7 @@ class _OwnerQueryPageState extends State<OwnerQueryPage> {
   }
 }
 
+/// 查询结果卡：单号 + 状态 + 键值详情（免登录展示，不可点）。
 class _QueryOrderCard extends StatelessWidget {
   const _QueryOrderCard({required this.order});
 
@@ -143,58 +145,48 @@ class _QueryOrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final activity = [
+      order.activityName.isEmpty ? '大修活动' : order.activityName,
+      order.activityDate,
+      order.activityLocation,
+    ].where((s) => s.isNotEmpty).join(' / ');
+    return FyPanel(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Text(order.orderNo, style: AppText.title),
-                  const SizedBox(width: AppSpacing.sm),
-                  OverhaulStatusPill(status: order.status, small: true),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                [
-                  order.activityName.isEmpty ? '大修活动' : order.activityName,
-                  order.activityDate,
-                  order.activityLocation,
-                ].where((s) => s.isNotEmpty).join(' · '),
-                style: AppText.caption.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              SizedBox(height: AppSpacing.xs),
-              Text(order.deviceLine, style: AppText.body),
-              if (order.problemDescription.isNotEmpty)
-                Text(
-                  order.problemDescription,
-                  style: AppText.caption.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              Text(
-                '技术员：${order.technicianName.isEmpty ? '未分配' : order.technicianName}',
-                style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              // 备用联系人号命中提示（对齐网页端 matched_by_backup）
-              if (order.matchedByBackup == 1 && order.backupPhoneMask.isNotEmpty)
-                Text(
-                  '备用联系人号匹配：${order.backupPhoneMask}',
-                  style: AppText.captionSm.copyWith(
-                    color: AppTheme.warningOrange,
-                  ),
-                ),
-              Text(
-                '更新时间：${order.updatedAt.isEmpty ? order.createdAt : order.updatedAt}',
-                style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.75)),
-              ),
+              OverhaulStatusPill(status: order.status),
+              const Spacer(),
+              // 单号是结构数据：等宽
+              FyMono('NO.${order.orderNo}', size: 12),
             ],
           ),
-        ),
+          const SizedBox(height: 8),
+          FyKV('活动', activity),
+          FyKV('设备', order.deviceLine),
+          if (order.problemDescription.isNotEmpty)
+            FyKV('故障描述', order.problemDescription),
+          FyKV(
+            '技术员',
+            order.technicianName.isEmpty ? '未分配' : order.technicianName,
+          ),
+          FyKV(
+            '更新时间',
+            null,
+            last: true,
+            child: FyMono(
+              order.updatedAt.isEmpty ? order.createdAt : order.updatedAt,
+              size: 12,
+            ),
+          ),
+          // 备用联系人号命中提示（对齐网页端 matched_by_backup）
+          if (order.matchedByBackup == 1 && order.backupPhoneMask.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            FyNotice('备用联系人号匹配：${order.backupPhoneMask}', tone: FyTone.warn),
+          ],
+        ],
       ),
     );
   }

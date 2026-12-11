@@ -156,4 +156,8 @@ class OverhaulConstants {
   /// 维修记录草稿的本地存储 key
   static String repairDraftKey(int orderId) =>
       'overhaul_repair_draft_$orderId';
+
+  /// 接机登记草稿的本地存储 key（与维修草稿同一命名模式；
+  /// 照片不进草稿——单号在提交时才生成，重进页面需重拍 5 张留证）
+  static const String intakeDraftKey = 'overhaul_intake_draft';
 }

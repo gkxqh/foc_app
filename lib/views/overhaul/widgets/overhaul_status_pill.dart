@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/overhaul_constants.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../fy/fy.dart';
 
-/// 大修工单状态胶囊（对齐网页端 status-pill 的信息密度，配色沿用 App 状态色板）
+/// 大修工单状态标签：fy 风格（FyTag + 状态语义色调）。
+/// 与网页端 statusLabel 同文案；色调约定：
+/// 待接机=info、已分配=work、维修中=accent（当前位置）、
+/// 待通知=warn（要看一眼）、待取机=info、已完成=ok、已取消=neutral。
 class OverhaulStatusPill extends StatelessWidget {
   const OverhaulStatusPill({super.key, required this.status, this.small = false});
 
@@ -12,50 +15,59 @@ class OverhaulStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _statusColor(status);
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: small ? 6 : 8,
-        vertical: small ? 1.5 : 3,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(AppRadius.badge),
-      ),
-      child: Text(
-        OverhaulConstants.statusLabel(status),
-        style: TextStyle(
-          fontSize: small ? 10.5 : 12,
-          fontWeight: FontWeight.w600,
-          color: color,
+    final tone = overhaulStatusTone(status);
+    if (small) {
+      // 小号：细线框标签（FyTag 本体不带 small 档，这里紧凑重排）
+      final c = FyColors.of(context);
+      final toneColor = tone == FyTone.accent
+          ? c.accent
+          : tone == FyTone.neutral
+          ? c.gray
+          : tone == FyTone.ok
+          ? c.ok
+          : tone == FyTone.info
+          ? c.info
+          : tone == FyTone.work
+          ? c.work
+          : tone == FyTone.warn
+          ? c.warn
+          : tone == FyTone.danger
+          ? c.danger
+          : c.gray;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(
+          color: tone == FyTone.accent ? c.accent : Colors.transparent,
+          border: tone == FyTone.accent
+              ? null
+              : Border.all(color: toneColor),
         ),
-      ),
-    );
+        child: Text(
+          OverhaulConstants.statusLabel(status),
+          style: FyType.tag(
+            tone == FyTone.accent ? c.onAccent : toneColor,
+          ),
+        ),
+      );
+    }
+    return FyTag(OverhaulConstants.statusLabel(status), tone: tone);
   }
 
-  static Color _statusColor(String status) {
-    switch (status) {
-      case OverhaulConstants.statusWaitingAssignment:
-        return AppTheme.infoBlue;
-      case OverhaulConstants.statusAssigned:
-        return AppTheme.primaryDark;
-      case OverhaulConstants.statusRepairing:
-        return AppTheme.warningOrange;
-      case OverhaulConstants.statusReadyForPickup:
-        return const Color(0xFFB8860B);
-      case OverhaulConstants.statusNotified:
-        return const Color(0xFF8E6BB1);
-      case OverhaulConstants.statusCompleted:
-        return AppTheme.accentColor;
-      case OverhaulConstants.statusCancelled:
-        return Colors.grey;
-      default:
-        return Colors.grey;
-    }
-  }
+  /// 状态 → 语义色调。
+  static FyTone overhaulStatusTone(String status) => switch (status) {
+    OverhaulConstants.statusWaitingAssignment => FyTone.info,
+    OverhaulConstants.statusAssigned => FyTone.work,
+    OverhaulConstants.statusRepairing => FyTone.accent,
+    OverhaulConstants.statusReadyForPickup => FyTone.warn,
+    OverhaulConstants.statusNotified => FyTone.info,
+    OverhaulConstants.statusCompleted => FyTone.ok,
+    OverhaulConstants.statusCancelled => FyTone.neutral,
+    _ => FyTone.neutral,
+  };
 }
 
-/// 留证节点计数角标（「开工前留证 2 · 完成留证 1」样式的紧凑计数）
+/// 留证节点计数角标（「开工前留证 2」样式的紧凑计数）。
+/// 有留证=强调黄填充，无留证=中性灰线框。
 class EvidenceCountChip extends StatelessWidget {
   const EvidenceCountChip({
     super.key,
@@ -68,20 +80,17 @@ class EvidenceCountChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = FyColors.of(context);
+    final has = count > 0;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: (count > 0 ? AppTheme.accentColor : Colors.grey)
-            .withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.badge),
+        color: has ? c.accent : Colors.transparent,
+        border: has ? null : Border.all(color: c.gray),
       ),
       child: Text(
         '${OverhaulConstants.evidenceNodeLabel(node)} $count',
-        style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w600,
-          color: count > 0 ? AppTheme.accentColor : Colors.grey,
-        ),
+        style: FyType.tag(has ? c.onAccent : c.gray),
       ),
     );
   }

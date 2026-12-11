@@ -1,12 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../fy/fy.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/update_provider.dart';
+import '../views/account/account_page.dart';
 import '../views/auth/login_page.dart';
 import '../views/tickets/tickets_page.dart';
 import '../views/tickets/scan_give_page.dart';
@@ -15,14 +15,12 @@ import '../views/profile/about_page.dart';
 import '../views/profile/app_settings_page.dart';
 import '../views/profile/settings_page.dart';
 
-/// 我的：身份卡，以及报修、外观、账号、通用四组设置。
-///
-/// 主题和文字大小在这里直接调；资料、邮箱、通行密钥、设备管理在飞扬账号
-/// 网页端（account.feiyang.ac.cn），这里只放入口。
+  /// 我的：身份卡，以及报修、外观、账号、通用四组设置。
+  ///
+  /// 主题和文字大小在这里直接调；资料、邮箱、通行密钥、设备管理已原生
+  /// 内嵌（views/account/account_page.dart），不再跳转网页账号中心。
 class MePage extends StatelessWidget {
   const MePage({super.key});
-
-  static const accountCenter = 'https://account.feiyang.ac.cn';
 
   @override
   Widget build(BuildContext context) {
@@ -135,11 +133,25 @@ class MePage extends StatelessWidget {
                               (_) => const SettingsPage(),
                             ),
                           ),
+                          // 新版定位：触达飞扬全部线上服务的入口。
+                          // 账号中心原生内嵌，不再跳 account.feiyang.ac.cn
                           FyActionRow(
-                            '飞扬账号',
-                            meta: '资料 / 邮箱 / 通行密钥 / 设备',
-                            onTap: () => _openAccountCenter(context),
+                            '账号与安全',
+                            meta: '资料 / 邮箱 / 通行密钥 / 设备管理',
+                            onTap: () => _requireLogin(
+                              context,
+                              (_) => const AccountPage(),
+                            ),
                           ),
+                          if (auth.isLoggedIn && !auth.isJwtAccount)
+                            FyActionRow(
+                              '升级飞扬账号',
+                              meta: '重新登录即可，数据不变',
+                              onTap: () => pushFyPage(
+                                context,
+                                const LoginPage(),
+                              ),
+                            ),
                           if (auth.isLoggedIn)
                             FyActionRow(
                               '退出登录',
@@ -290,8 +302,7 @@ class MePage extends StatelessWidget {
     await pushFyPage(context, page(context));
   }
 
-  Future<void> _logout(BuildContext context) async {
-    final ok = await showFyConfirm(
+  Future<void> _logout(BuildContext context) async {    final ok = await showFyConfirm(
       context,
       en: 'SIGN OUT',
       title: '退出登录',
@@ -303,16 +314,6 @@ class MePage extends StatelessWidget {
     await context.read<AuthProvider>().logout();
     if (!context.mounted) return;
     showFyToast(context, '已退出登录');
-  }
-
-  Future<void> _openAccountCenter(BuildContext context) async {
-    final opened = await launchUrl(
-      Uri.parse(accountCenter),
-      mode: LaunchMode.externalApplication,
-    );
-    if (!opened && context.mounted) {
-      showFyToast(context, '打不开浏览器，请在浏览器里打开 account.feiyang.ac.cn');
-    }
   }
 }
 

@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/overhaul_constants.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../fy/fy.dart';
 import '../../../services/overhaul_api_service.dart';
 
 /// 留证上传区块：多图（可选视频）选择 + 逐份直传大修后端 + 结果汇总。
 /// 限额与网页端一致：普通节点 ≤4 图；完成留证 ≤5 图 +1 视频(≤300MB)。
+/// fy 风格：切角 ghost 按钮 + 斜线纹忙态 + FyNotice 结果反馈。
 class EvidenceUploadTile extends StatefulWidget {
   const EvidenceUploadTile({
     super.key,
@@ -37,6 +38,7 @@ class EvidenceUploadTileState extends State<EvidenceUploadTile> {
   final ImagePicker _picker = ImagePicker();
   bool _busy = false;
   String _result = '';
+  bool _lastResultError = false;
 
   bool get busy => _busy;
 
@@ -63,12 +65,13 @@ class EvidenceUploadTileState extends State<EvidenceUploadTile> {
       if (files.length > widget.maxImages) {
         _setResult(
           '图片最多 ${widget.maxImages} 张，已选择 ${files.length} 张，请重新选择',
+          isError: true,
         );
         return;
       }
       await _uploadAll(files);
     } catch (e) {
-      _setResult('选取失败：$e');
+      _setResult('选取失败：$e', isError: true);
     }
   }
 
@@ -84,24 +87,13 @@ class EvidenceUploadTileState extends State<EvidenceUploadTile> {
       if (file == null) break;
       shots.add(file);
       if (!mounted) break;
-      final more = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('继续拍摄？'),
-          content: Text(
-            '已拍摄 ${shots.length}/${widget.maxImages} 张。\n\n「继续」再拍一张，「完成」开始上传。',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('完成'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('继续拍摄'),
-            ),
-          ],
-        ),
+      final more = await showFyConfirm(
+        context,
+        en: 'KEEP SHOOTING',
+        title: '继续拍摄？',
+        body: '已拍摄 ${shots.length}/${widget.maxImages} 张。\n\n「继续」再拍一张，「完成」开始上传。',
+        confirmText: '继续拍摄',
+        cancelText: '完成',
       );
       if (more != true) break;
     }
@@ -151,73 +143,64 @@ class EvidenceUploadTileState extends State<EvidenceUploadTile> {
     });
   }
 
-  bool _lastResultError = false;
-
   @override
   Widget build(BuildContext context) {
+    final c = FyColors.of(context);
     final allowCamera = widget.maxVideos > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
+          spacing: 10,
+          runSpacing: 10,
           children: [
-            OutlinedButton.icon(
+            FyButton(
+              widget.buttonLabel ?? '拍照上传',
+              icon: Icons.photo_camera_outlined,
+              kind: FyButtonKind.ghost,
               onPressed: _busy ? null : () => _pickAndUpload(ImageSource.camera),
-              icon: const Icon(Icons.photo_camera_outlined, size: 18),
-              label: Text(widget.buttonLabel ?? '拍照上传'),
             ),
             if (!widget.compact)
-              OutlinedButton.icon(
-                onPressed:
-                    _busy ? null : () => _pickAndUpload(ImageSource.gallery),
-                icon: const Icon(Icons.photo_library_outlined, size: 18),
-                label: const Text('相册选择'),
+              FyButton(
+                '相册选择',
+                icon: Icons.photo_library_outlined,
+                kind: FyButtonKind.ghost,
+                onPressed: _busy
+                    ? null
+                    : () => _pickAndUpload(ImageSource.gallery),
               ),
             if (allowCamera)
-              OutlinedButton.icon(
+              FyButton(
+                '录制视频',
+                icon: Icons.videocam_outlined,
+                kind: FyButtonKind.ghost,
                 onPressed: _busy
                     ? null
                     : () => _pickAndUpload(ImageSource.camera, video: true),
-                icon: const Icon(Icons.videocam_outlined, size: 18),
-                label: const Text('录制视频'),
               ),
           ],
         ),
         if (allowCamera)
           Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(
+            padding: const EdgeInsets.only(top: 4),
+            child: FyMono(
               '图片 ≤ ${widget.maxImages} 张 + 视频 ≤ ${widget.maxVideos} 份（≤300MB）',
-              style: AppText.captionSm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              size: 10,
+              color: c.dim,
             ),
           ),
         if (_busy)
           const Padding(
-            padding: EdgeInsets.only(top: AppSpacing.sm),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                SizedBox(width: AppSpacing.sm),
-                Text('上传中...', style: AppText.caption),
-              ],
-            ),
+            padding: EdgeInsets.only(top: 10),
+            child: SizedBox(height: 18, child: FySkeleton()),
           ),
         if (_result.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: Text(
+            padding: const EdgeInsets.only(top: 10),
+            child: FyMono(
               _result,
-              style: AppText.caption.copyWith(
-                color: _lastResultError
-                    ? AppTheme.errorRed
-                    : AppTheme.accentColor,
-              ),
+              size: 11,
+              color: _lastResultError ? c.danger : c.ok,
             ),
           ),
       ],

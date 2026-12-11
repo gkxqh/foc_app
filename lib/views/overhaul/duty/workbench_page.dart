@@ -2,17 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/overhaul_constants.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../fy/fy.dart';
 import '../../../models/overhaul/overhaul_directory.dart';
 import '../../../providers/overhaul_provider.dart';
 import '../../../services/overhaul_api_service.dart';
-import '../../common/app_snackbar.dart';
+import 'dispatch_page.dart';
 import 'intake_page.dart';
 import 'service_page.dart';
-import 'dispatch_page.dart';
 
 /// 值班工作台：当前活动 + 队列快照 + 三个工位入口。
 /// 工位可用性按角色守卫：admin/duty 全开，intake/dispatcher/service 各自可用。
+/// 工位页为独立 fy 二级页，点入口整页推入，返回后刷新队列快照。
 class DutyWorkbenchPage extends StatefulWidget {
   const DutyWorkbenchPage({super.key, this.initialTab = DutyTab.dashboard});
 
@@ -25,7 +25,7 @@ class DutyWorkbenchPage extends StatefulWidget {
 enum DutyTab { dashboard, intake, dispatch, service }
 
 class _DutyWorkbenchPageState extends State<DutyWorkbenchPage> {
-  late DutyTab _tab;
+  DutyTab _tab = DutyTab.dashboard;
   OverhaulDashboard? _dashboard;
   bool _loading = true;
 
@@ -34,6 +34,11 @@ class _DutyWorkbenchPageState extends State<DutyWorkbenchPage> {
     super.initState();
     _tab = widget.initialTab;
     _load();
+    if (_tab != DutyTab.dashboard) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openStation(_tab);
+      });
+    }
   }
 
   Future<void> _load() async {
@@ -45,9 +50,26 @@ class _DutyWorkbenchPageState extends State<DutyWorkbenchPage> {
       _loading = false;
     });
     if (!res.success && (res.statusCode == 401 || res.statusCode == 403)) {
-      showAppSnackBar(context, res.message ?? '登录已失效，请重新登录',
-          type: SnackBarType.error);
+      showFyToast(
+        context,
+        res.message ?? '登录已失效，请重新登录',
+        tone: FyTone.danger,
+      );
     }
+  }
+
+  /// 推入工位二级页；返回工作台后刷新队列快照。
+  Future<void> _openStation(DutyTab tab) async {
+    _tab = tab;
+    final page = switch (tab) {
+      DutyTab.intake => const IntakePage(),
+      DutyTab.dispatch => const DispatchPage(),
+      DutyTab.service => const ServicePage(),
+      DutyTab.dashboard => null,
+    };
+    if (page == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    if (mounted) _load();
   }
 
   @override
@@ -59,251 +81,146 @@ class _DutyWorkbenchPageState extends State<DutyWorkbenchPage> {
     final stations = <_StationSpec>[
       _StationSpec(
         tab: DutyTab.intake,
+        no: '01',
         station: '1/4 号位',
         title: '接机位',
         desc: '录入新订单 · 双工位发号',
-        icon: Icons.post_add_rounded,
-        color: AppTheme.primaryBlue,
         enabled: OverhaulConstants.canUseAllStations(role) || role == 'intake',
+        snapshot: (stats) => '待分配 ${stats?.waitingAssignment ?? '-'}',
       ),
       _StationSpec(
         tab: DutyTab.dispatch,
+        no: '02',
         station: '6 号位',
         title: '技术员取机位',
         desc: '分配技术员 · 生成领取二维码',
-        icon: Icons.outbox_rounded,
-        color: AppTheme.warningOrange,
         enabled:
             OverhaulConstants.canUseAllStations(role) || role == 'dispatcher',
+        snapshot: (stats) => '待分配 ${stats?.waitingAssignment ?? '-'}',
       ),
       _StationSpec(
         tab: DutyTab.service,
+        no: '03',
         station: '5 号位',
         title: '机主取机位',
         desc: '短信通知 · 登记修完 · 确认取机',
-        icon: Icons.inbox_rounded,
-        color: AppTheme.accentColor,
         enabled: OverhaulConstants.canUseAllStations(role) || role == 'service',
+        snapshot: (stats) =>
+            '维修中 ${stats?.repairing ?? '-'} · 待通知 ${stats?.readyForPickup ?? '-'}',
       ),
     ];
 
-    // 工位页已嵌入化(无自带 AppBar),顶栏在此统一提供:
-    // 工作台概览显示身份与全局操作,进入工位后切换为工位标题 + 返回
-    final stationTitle = switch (_tab) {
-      DutyTab.dashboard => null,
-      DutyTab.intake => '1/4 号位 · 接机录入',
-      DutyTab.dispatch => '6 号位 · 技术员取机',
-      DutyTab.service => '5 号位 · 送还与取机',
-    };
-
-    return Scaffold(
-      appBar: AppBar(
-        leading: stationTitle != null
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                tooltip: '返回工作台',
-                onPressed: () => setState(() => _tab = DutyTab.dashboard),
-              )
-            : null,
-        title: Text(
-          stationTitle ??
-              '${staff?.displayName ?? ''}（${staff?.label ?? ''}）',
+    return FyPage(
+      en: 'DUTY',
+      title: '值班工作台',
+      actions: [
+        FyIconButton(icon: Icons.refresh, label: '刷新', onTap: _load),
+        FyIconButton(
+          icon: Icons.swap_horiz,
+          label: '切换身份',
+          onTap: () => Navigator.of(context).pop(),
         ),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.refresh_rounded),
-            onPressed: _load,
-          ),
-          IconButton(
-            icon: const Icon(Icons.swap_horiz_rounded),
-            tooltip: '切换身份',
-            onPressed: () => Navigator.of(context).pop(),
+      ],
+      body: FyBody(onRefresh: _load, children: _buildDashboard(stations)),
+    );
+  }
+
+  List<Widget> _buildDashboard(List<_StationSpec> stations) {
+    final overhaul = context.watch<OverhaulProvider>();
+    final staff = overhaul.staff;
+    final stats = _dashboard;
+
+    return [
+      // 当前活动 + 身份
+      FyPanel(
+        accentEdge: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FyMono(
+              '${staff?.displayName ?? ''}（${staff?.label ?? ''}）',
+              size: 11,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _loading ? '加载中...' : stats?.activityLine ?? '未设置当前活动',
+              style: FyType.text(16, weight: 700, color: FyColors.of(context).ink),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 18),
+      // 队列快照：大数字看板
+      FySection(
+        en: 'QUEUE',
+        cn: '队列快照',
+        first: true,
+        children: [
+          FyPanel(
+            child: _loading
+                ? const Row(
+                    children: [
+                      Expanded(child: FySkeleton(height: 44)),
+                      SizedBox(width: 16),
+                      Expanded(child: FySkeleton(height: 44)),
+                      SizedBox(width: 16),
+                      Expanded(child: FySkeleton(height: 44)),
+                      SizedBox(width: 16),
+                      Expanded(child: FySkeleton(height: 44)),
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: FyStat('${stats?.waitingAssignment ?? 0}', '待分配')),
+                      Expanded(child: FyStat('${stats?.assigned ?? 0}', '待维修')),
+                      Expanded(child: FyStat('${stats?.repairing ?? 0}', '维修中')),
+                      Expanded(child: FyStat('${stats?.completed ?? 0}', '已完成')),
+                    ],
+                  ),
           ),
         ],
       ),
-      body: _tab == DutyTab.dashboard
-          ? RefreshIndicator(
-              onRefresh: _load,
-              child: _buildBody(role, stations),
-            )
-          : _buildBody(role, stations),
-    );
-  }
-
-  Widget _buildBody(String role, List<_StationSpec> stations) {
-    switch (_tab) {
-      case DutyTab.dashboard:
-        return _buildDashboard(role, stations);
-      case DutyTab.intake:
-        return const IntakePage();
-      case DutyTab.dispatch:
-        return const DispatchPage();
-      case DutyTab.service:
-        return const ServicePage();
-    }
-  }
-
-  Widget _buildDashboard(String role, List<_StationSpec> stations) {
-    final stats = _dashboard;
-    final queue = <(String, int?, Color)>[
-      ('待分配', stats?.waitingAssignment, AppTheme.infoBlue),
-      ('待维修', stats?.assigned, AppTheme.primaryDark),
-      ('维修中', stats?.repairing, AppTheme.warningOrange),
-      ('已完成', stats?.completed, AppTheme.accentColor),
+      // 工位入口
+      FySection(
+        en: 'STATIONS',
+        cn: '工位入口',
+        children: [
+          for (final station in stations)
+            FyNumberedRow(
+              no: station.no,
+              title: '${station.station} ${station.title}',
+              subtitle: station.desc,
+              onTap: station.enabled ? () => _openStation(station.tab) : null,
+              trailing: station.enabled
+                  ? FyMono(
+                      station.snapshot(_dashboard),
+                      size: 11,
+                    )
+                  : Icon(Icons.lock_outline, size: 16, color: FyColors.of(context).dim),
+            ),
+        ],
+      ),
     ];
-
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      children: [
-        // 当前活动
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                AppTheme.primaryBlue,
-                AppTheme.primaryDark,
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(AppRadius.modal),
-            boxShadow: AppShadow.glow(AppTheme.primaryBlue),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.event_available_rounded,
-                  color: Colors.white, size: 22),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '当前活动',
-                      style: AppText.captionSm.copyWith(
-                        color: Colors.white70,
-                      ),
-                    ),
-                    Text(
-                      _loading
-                          ? '加载中...'
-                          : stats?.activityLine ?? '未设置当前活动',
-                      style: AppText.titleSm.copyWith(color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        // 队列快照
-        Row(
-          children: queue
-              .map(
-                (item) => Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: item == queue.first ? 0 : AppSpacing.xs / 2,
-                      right: item == queue.last ? 0 : AppSpacing.xs / 2,
-                    ),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              item.$2 == null ? '-' : '${item.$2}',
-                              style: AppText.titleLg.copyWith(
-                                color: item.$3,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              item.$1,
-                              style: AppText.micro.copyWith(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              )
-              .toList(),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        // 工位入口
-        ...stations.map((station) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: Card(
-              child: ListTile(
-                onTap: station.enabled
-                    ? () => setState(() => _tab = station.tab)
-                    : null,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                leading: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: station.color.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  child: Icon(
-                    station.icon,
-                    color: station.enabled
-                        ? station.color
-                        : station.color.withValues(alpha: 0.35),
-                  ),
-                ),
-                title: Text(
-                  '${station.station} ${station.title}',
-                  style: AppText.titleSm.copyWith(
-                    color: station.enabled ? null : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-                  ),
-                ),
-                subtitle: Text(
-                  station.desc,
-                  style: AppText.captionSm.copyWith(
-                    color: station.enabled ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-                  ),
-                ),
-                trailing: station.enabled
-                    ? const Icon(Icons.chevron_right_rounded)
-                    : const Icon(Icons.lock_outline_rounded, size: 18),
-              ),
-            ),
-          );
-        }),
-      ],
-    );
   }
 }
 
 class _StationSpec {
   const _StationSpec({
     required this.tab,
+    required this.no,
     required this.station,
     required this.title,
     required this.desc,
-    required this.icon,
-    required this.color,
     required this.enabled,
+    required this.snapshot,
   });
 
   final DutyTab tab;
+  final String no;
   final String station;
   final String title;
   final String desc;
-  final IconData icon;
-  final Color color;
   final bool enabled;
+  final String Function(OverhaulDashboard?) snapshot;
 }
