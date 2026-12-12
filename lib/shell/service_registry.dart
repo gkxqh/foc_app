@@ -5,6 +5,7 @@ import '../views/activity/activity_page.dart';
 import '../views/tickets/tickets_page.dart';
 import '../views/overhaul/overhaul_home_page.dart';
 import '../views/toolbox/toolbox_page.dart';
+import '../views/wiki/wiki_home_page.dart';
 
 /// 「服务」页的一个条目。
 class FyService {
@@ -61,10 +62,9 @@ List<FyService> fyServices() => [
   ),
   FyService(
     en: 'WIKI',
-    zh: 'Wiki',
-    subtitle: '维修、网络与技术知识库',
-    released: false,
-    open: (context) => const SizedBox.shrink(),
+    zh: '知识库',
+    subtitle: '维修、网络与技术手册，离线可查',
+    open: (context) => const WikiHomePage(),
   ),
   FyService(
     en: 'VOLUNTEER POINTS',

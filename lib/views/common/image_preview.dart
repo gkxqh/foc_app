@@ -9,7 +9,7 @@ void showImagePreview(BuildContext context, String imageUrl) {
   Navigator.push(
     context,
     PageRouteBuilder(
-      opaque: false,
+      opaque: true,
       barrierColor: Colors.black87,
       pageBuilder: (_, _, _) => _ImagePreviewPage(imageUrl: imageUrl),
       transitionsBuilder: (_, animation, _, child) =>
@@ -29,7 +29,7 @@ class _ImagePreviewPage extends StatelessWidget {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: Colors.transparent,
+        backgroundColor: Colors.black,
         body: Stack(
           children: [
             // 图片区域自己接管手势，这里的点击只落在图片以外的背景上
@@ -39,17 +39,20 @@ class _ImagePreviewPage extends StatelessWidget {
                 onTap: () => Navigator.of(context).pop(),
               ),
             ),
-            Center(
+            Positioned.fill(
               child: InteractiveViewer(
                 maxScale: 5,
-                child: CachedNetworkImage(
-                  imageUrl: imageUrl,
-                  fit: BoxFit.contain,
-                  // 加载期间给出反馈，避免全黑无响应感
-                  placeholder: (_, _) => const _Hint(loading: true),
-                  errorWidget: (_, _, _) => const _Hint(
-                    icon: Icons.broken_image_outlined,
-                    text: '图片加载失败',
+                child: SizedBox.expand(
+                  child: CachedNetworkImage(
+                    imageUrl: imageUrl,
+                    // 撑满视口再 contain：宽屏下大图不会按原始尺寸溢出屏幕
+                    fit: BoxFit.contain,
+                    // 加载期间给出反馈，避免全黑无响应感
+                    placeholder: (_, _) => const _Hint(loading: true),
+                    errorWidget: (_, _, _) => const _Hint(
+                      icon: Icons.broken_image_outlined,
+                      text: '图片加载失败',
+                    ),
                   ),
                 ),
               ),

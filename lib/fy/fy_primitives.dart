@@ -610,6 +610,11 @@ class FyActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
+    // 大字号/窄窗口下把 hint 放到标题下面，别让主标签被挤成「账号与安 / 全」。
+    final stackMeta =
+        meta != null &&
+        (MediaQuery.sizeOf(context).width < 360 ||
+            MediaQuery.textScalerOf(context).scale(14) > 15.5);
     return FyPressRow(
       onTap: onTap,
       topLine: !first,
@@ -617,16 +622,26 @@ class FyActionRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: FyType.text(
-                14,
-                weight: 500,
-                color: danger ? c.danger : c.ink2,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: FyType.text(
+                    14,
+                    weight: 500,
+                    color: danger ? c.danger : c.ink2,
+                  ),
+                ),
+                if (stackMeta)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: FyMono(meta!, size: 12, maxLines: 1),
+                  ),
+              ],
             ),
           ),
-          if (meta != null) ...[
+          if (meta != null && !stackMeta) ...[
             FyMono(meta!, size: 13),
             const SizedBox(width: 8),
           ],
@@ -1074,10 +1089,9 @@ class FyAvatar extends StatelessWidget {
     final Widget placeholder;
     if (logoFallback) {
       // fy_logo_dark 是深色图形（浅色主题用），fy_logo_light 是白色图形（深色主题用）
-      final logo =
-          Theme.of(context).brightness == Brightness.dark
-              ? 'assets/preview/fy_logo_light.png'
-              : 'assets/preview/fy_logo_dark.png';
+      final logo = Theme.of(context).brightness == Brightness.dark
+          ? 'assets/preview/fy_logo_light.png'
+          : 'assets/preview/fy_logo_dark.png';
       placeholder = Center(
         child: Padding(
           padding: EdgeInsets.all(size * 0.14),
@@ -1087,14 +1101,8 @@ class FyAvatar extends StatelessWidget {
             fit: BoxFit.contain,
             // 万一资源缺失退回首字，不让头像位开天窗
             errorBuilder: (context, error, stackTrace) => Text(
-              fallback.isEmpty
-                  ? '飞'
-                  : fallback.characters.first.toUpperCase(),
-              style: FyType.disp(
-                size * 0.56,
-                weight: 700,
-                color: c.accentInk,
-              ),
+              fallback.isEmpty ? '飞' : fallback.characters.first.toUpperCase(),
+              style: FyType.disp(size * 0.56, weight: 700, color: c.accentInk),
             ),
           ),
         ),

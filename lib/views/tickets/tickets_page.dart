@@ -230,10 +230,7 @@ class _TicketsPageState extends State<TicketsPage> {
     if (!isLoggedIn) {
       return [
         const SizedBox(height: 24),
-        FyEmpty(
-          '登录后可以看到你的工单。',
-          action: FyButton('登录', onPressed: _openLogin),
-        ),
+        FyEmpty('登录后可以看到你的工单。', action: FyButton('登录', onPressed: _openLogin)),
       ];
     }
 
@@ -422,7 +419,11 @@ class _TicketCard extends StatelessWidget {
           const SizedBox(height: 6),
           Row(
             children: [
-              FyMono('NO.${ticket.id.padLeft(6, '0')}', size: 12, color: c.gray),
+              FyMono(
+                'NO.${ticket.id.padLeft(6, '0')}',
+                size: 12,
+                color: c.gray,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -440,7 +441,7 @@ class _TicketCard extends StatelessWidget {
   }
 }
 
-/// 技术员英雄榜：校区切换 + 前三名领奖台。
+/// 技术员英雄榜：总榜/月榜切换 + 前 10 名列表。
 class _Leaderboard extends StatelessWidget {
   const _Leaderboard({required this.config});
 
@@ -479,62 +480,67 @@ class _Leaderboard extends StatelessWidget {
         else if (list.isEmpty)
           const FyEmpty('本期暂无上榜技术员。')
         else
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (var i = 0; i < list.length && i < 3; i++)
-                Expanded(child: _podiumColumn(context, list[i], i)),
-            ],
+          FyPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < list.length && i < 10; i++)
+                  _rankRow(context, list[i], i, i == list.length - 1 || i == 9),
+              ],
+            ),
           ),
       ],
     );
   }
 
-  /// 领奖台：列为第 2 名、第 1 名、第 3 名，冠军列更高、名次编号用黄。
-  Widget _podiumColumn(BuildContext context, TopTechModel tech, int index) {
+  /// 单行排名：名次 + 昵称 + 台数。前 3 名略加粗，第 1 名用黄。
+  Widget _rankRow(
+    BuildContext context,
+    TopTechModel tech,
+    int index,
+    bool last,
+  ) {
     final c = FyColors.of(context);
-    const heights = [110.0, 140.0, 90.0];
-    final first = index == 1;
-    final rank = index + 1;
-    return Column(
-      children: [
-        FyMono(
-          '$rank',
-          size: 22,
-          weight: 600,
-          color: rank == 1 ? c.mark : c.dim,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          tech.nickname,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: FyType.text(
-            13,
-            weight: first ? 600 : 400,
-            color: first ? c.ink : c.ink2,
+    final topThree = index < 3;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+      decoration: BoxDecoration(
+        color: index == 0 ? c.panel2 : null,
+        border: last
+            ? null
+            : Border(
+                bottom: BorderSide(color: c.rule, width: Fy.hairline),
+              ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 30,
+            child: FyMono(
+              '${index + 1}'.padLeft(2, '0'),
+              size: 12,
+              weight: 600,
+              color: index == 0 ? c.mark : c.dim,
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        FyMono('${tech.count} 台', size: 11, color: c.dim),
-        const SizedBox(height: 8),
-        Container(
-          height: heights[index],
-          margin: EdgeInsets.fromLTRB(
-            index == 0 ? 6 : 3,
-            0,
-            index == 2 ? 6 : 3,
-            0,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              tech.nickname,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: FyType.text(
+                14,
+                weight: topThree ? 600 : 400,
+                color: topThree ? c.ink : c.ink2,
+              ),
+            ),
           ),
-          decoration: BoxDecoration(
-            color: first ? c.panel2 : c.panel,
-            border: Border.all(color: first ? c.mark : c.rule),
-          ),
-          alignment: Alignment.topCenter,
-          padding: const EdgeInsets.only(top: 10),
-          child: FyMono('NO.0$rank', size: 11, color: first ? c.mark : c.dim),
-        ),
-      ],
+          const SizedBox(width: 12),
+          FyMono('${tech.count} 台', size: 12, color: topThree ? c.ink : c.dim),
+        ],
+      ),
     );
   }
 }

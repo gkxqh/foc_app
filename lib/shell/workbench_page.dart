@@ -81,7 +81,8 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     showUpdateDialog(context, fromAutoCheck: true);
   }
 
-  OverhaulProvider? _overhaul() {    try {
+  OverhaulProvider? _overhaul() {
+    try {
       return context.watch<OverhaulProvider>();
     } on ProviderNotFoundException {
       return null;
@@ -107,7 +108,14 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                 ? config.submitTips
                 : ServiceTexts.fallbackRepairTerms);
     }
-    pushFyPage(context, AnnouncementPage(body: body));
+    // 独立公告页没有「报修须知」末尾的同意复选框，去掉容易误导的勾选提示。
+    // 报修流程自己的条款页仍保留原文和复选框。
+    // 服务端文案里这句可能带 ** 加粗标记，一起剥掉，避免残留 **** 字面量。
+    final cleaned = body.replaceAll(
+      RegExp(r'\*{0,2}\s*并勾选文本末尾的复选框以继续\s*\*{0,2}'),
+      '',
+    );
+    pushFyPage(context, AnnouncementPage(body: cleaned));
   }
 
   @override
@@ -122,11 +130,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       bottom: false,
       child: Column(
         children: [
-          FyTopBar(
-            en: 'WORKBENCH',
-            title: '工作台',
-            size: 24,
-          ),
+          FyTopBar(en: 'WORKBENCH', title: '工作台', size: 24),
           Expanded(
             child: _Frame(
               onRefresh: _refreshData,
@@ -238,7 +242,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       ),
       const SizedBox(height: 22),
 
-      // 主要操作：用户是报修，技术员是扫码接单
+      // 主要操作：用户是报修，技术员是扫一扫
       FyIn(
         index: 1,
         child: LayoutBuilder(
@@ -246,7 +250,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
             // 窄屏平分一行；宽屏按内容宽靠左排开，免得按钮被拉成通栏
             final expand = box.maxWidth < 640;
             final scan = FyButton(
-              '扫码接单',
+              '扫一扫',
               icon: Icons.qr_code_scanner,
               expand: expand,
               onPressed: () => _open(const ScanGivePage()),
@@ -286,7 +290,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
           index: 2,
           child: FyNotice(
             announcement,
-            actionLabel: '查看',
+            actionLabel: '查看须知',
             onTap: () => _openAnnouncement(config),
           ),
         ),

@@ -32,7 +32,10 @@ class ConfigService {
     String? campus,
     bool monthly = false,
   }) async {
-    final query = <String, dynamic>{};
+    final query = <String, dynamic>{
+      // 英雄榜列表展示前 10 名；服务端 limit 默认只有 3。
+      'limit': 10,
+    };
     if (campus == '江安') {
       query['campus'] = 'j';
     } else if (campus == '望江' || campus == '华西') {

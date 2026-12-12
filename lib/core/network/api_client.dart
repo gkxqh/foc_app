@@ -53,7 +53,8 @@ class ApiClient {
   String? get refreshToken => _refreshToken;
   String get tokenKind => _tokenKind;
   bool get isJwtToken => _tokenKind == 'jwt';
-  bool get hasRefreshToken => _refreshToken != null && _refreshToken!.isNotEmpty;
+  bool get hasRefreshToken =>
+      _refreshToken != null && _refreshToken!.isNotEmpty;
 
   ApiClient._internal() {
     _dio = Dio(
@@ -144,7 +145,10 @@ class ApiClient {
 
   /// 重试结果交还拦截器链；重试自身抛出的异常也作为错误继续传递。
   /// 重试仍 401 时，登出通知已由重试请求自己那一轮拦截器发出，这里只转发错误
-  Future<void> _retryInto(RequestOptions opts, ErrorInterceptorHandler handler) async {
+  Future<void> _retryInto(
+    RequestOptions opts,
+    ErrorInterceptorHandler handler,
+  ) async {
     try {
       handler.resolve(await _retry(opts));
     } on DioException catch (retryErr) {
@@ -230,6 +234,15 @@ class ApiClient {
     final refresh = _refreshToken;
     if (isJwtToken && refresh != null && refresh.isNotEmpty) {
       await OidcService.revoke(refresh);
+    }
+  }
+
+  /// 只吊销当前 access token，保留 refresh 令牌族。
+  /// 用于「记住此设备」：退出后本机账号仍可凭 refresh 快速续期登录。
+  Future<void> revokeAccessToken() async {
+    final access = _accessToken;
+    if (isJwtToken && access != null && access.isNotEmpty) {
+      await OidcService.revoke(access);
     }
   }
 

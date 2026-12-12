@@ -40,6 +40,12 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png?v=20260914">
 
+  <!-- 中文 Web 字体：Google Fonts 按 unicode-range 分片懒加载（含粗体字重），
+       CanvasKit 从文档字体解析 'Noto Sans SC'（见 lib/fy/fy_type.dart 回退链）。
+       首选原生系统字体的 App 端不受影响（原生没有浏览器字体层，回退系统黑体）。 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap">
   <title>云上飞扬</title>
   <link rel="manifest" href="manifest.json">
   

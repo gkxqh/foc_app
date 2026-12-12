@@ -205,7 +205,9 @@ class AuthProvider extends ChangeNotifier {
   /// - 网络瞬时异常：保留该账号，并把切换前的登录态原样恢复，不清任何令牌。
   Future<String?> switchToSavedAccount(SavedAccount account) async {
     // 已是该账号：当前会话就是活的，不必（也不能）拿保存的旧 refresh 去续期
-    if (_isLoggedIn && account.phone.isNotEmpty && account.phone == _user?.phone) {
+    if (_isLoggedIn &&
+        account.phone.isNotEmpty &&
+        account.phone == _user?.phone) {
       await refreshUserInfo();
       return null;
     }
@@ -228,7 +230,8 @@ class AuthProvider extends ChangeNotifier {
       }
     }
 
-    final isJwtAccount = account.tokenKind == 'jwt' && account.refreshToken.isNotEmpty;
+    final isJwtAccount =
+        account.tokenKind == 'jwt' && account.refreshToken.isNotEmpty;
     if (isJwtAccount) {
       await _client.setAuthSession(
         accessToken: account.token,
@@ -389,7 +392,9 @@ class AuthProvider extends ChangeNotifier {
     } catch (e) {
       // 未知异常也带详情：统一认证是新链路，报错必须可排查
       final brief = e.toString().replaceAll(RegExp(r'\s+'), ' ');
-      return brief.length > 100 ? '登录失败：${brief.substring(0, 100)}…' : '登录失败：$brief';
+      return brief.length > 100
+          ? '登录失败：${brief.substring(0, 100)}…'
+          : '登录失败：$brief';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -418,7 +423,8 @@ class AuthProvider extends ChangeNotifier {
     // 「记住此设备」开启时保存账号到本机列表，退出后可在登录页一键切换
     final prefs = await SharedPreferences.getInstance();
     final accountPhone = _user!.phone.isNotEmpty ? _user!.phone : (phone ?? '');
-    if ((prefs.getBool(_kRememberEnabled) ?? true) && accountPhone.isNotEmpty) {
+    if ((prefs.getBool(_kRememberEnabled) ?? !kIsWeb) &&
+        accountPhone.isNotEmpty) {
       final token = _client.accessToken;
       if (token != null && token.isNotEmpty) {
         await upsertSavedAccount(
@@ -451,7 +457,7 @@ class AuthProvider extends ChangeNotifier {
 
   Future<bool> isRememberEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_kRememberEnabled) ?? true;
+    return prefs.getBool(_kRememberEnabled) ?? !kIsWeb;
   }
 
   Future<bool> hasSavedAccount(String phone) async {
@@ -474,7 +480,9 @@ class AuthProvider extends ChangeNotifier {
   /// 这条记录此后拿不到新的 refresh，下次切换过去会用到已轮换的旧值
   Future<void> onPhoneChanged(String oldPhone, String newPhone) async {
     final userInfo = await _authService.getUserInfo();
-    final phone = (userInfo?.phone.isNotEmpty ?? false) ? userInfo!.phone : newPhone;
+    final phone = (userInfo?.phone.isNotEmpty ?? false)
+        ? userInfo!.phone
+        : newPhone;
     if (userInfo != null) {
       _user = userInfo;
       await _saveUserToCache(userInfo);
@@ -549,19 +557,28 @@ class AuthProvider extends ChangeNotifier {
 
   // 注销登录
   Future<void> logout() async {
-    // fyauth（jwt）会话：先尽力吊销 IdP 令牌家族，再清本地（吊销失败不阻断登出）
+    SharedPreferences? prefs;
     try {
-      await _client.revokeSession();
+      prefs = await SharedPreferences.getInstance();
+    } catch (_) {}
+    final rememberEnabled = prefs?.getBool(_kRememberEnabled) ?? !kIsWeb;
+
+    // 记住此设备时只吊销当前 access token，保留 refresh 令牌族给本机快速登录。
+    // 直接吊销整族会让 saved_accounts 里的 refresh 一起失效，点击本机账号就报「已过期」。
+    try {
+      if (rememberEnabled) {
+        await _client.revokeAccessToken();
+      } else {
+        await _client.revokeSession();
+      }
     } catch (_) {}
     await _client.clearToken();
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('cached_user_info');
+      await prefs?.remove('cached_user_info');
       // 「记住登录」开启时保留备份 token（服务端 30 天内仍有效），
       // 下次打开 App 或重新登录可静默恢复；关闭状态则一并清除
-      final rememberEnabled = prefs.getBool(_kRememberEnabled) ?? true;
       if (!rememberEnabled) {
-        await prefs.remove(_kSavedAccounts);
+        await prefs?.remove(_kSavedAccounts);
       }
     } catch (_) {}
     _user = null;

@@ -41,13 +41,15 @@ void main() {
     await ApiClient().clearToken();
   });
 
-  test('总榜：不带校区也不带月榜参数', () async {
+  test('总榜：只带 limit=10，不带校区/月榜参数', () async {
     final adapter = _CapturingAdapter();
     ApiClient().debugUseAdapter(adapter);
 
     await ConfigService().getTopTech();
 
-    expect(adapter.queries, [{}]);
+    expect(adapter.queries, [
+      {'limit': 10},
+    ]);
   });
 
   test('月榜：无论是否选校区，都带 range=month', () async {

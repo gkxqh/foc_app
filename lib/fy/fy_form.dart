@@ -423,11 +423,13 @@ class FySearchField extends StatefulWidget {
     required this.onChanged,
     this.hint = '搜索',
     this.controller,
+    this.autofocus = false,
   });
 
   final ValueChanged<String> onChanged;
   final String hint;
   final TextEditingController? controller;
+  final bool autofocus;
 
   @override
   State<FySearchField> createState() => _FySearchFieldState();
@@ -493,6 +495,7 @@ class _FySearchFieldState extends State<FySearchField> {
             child: TextField(
               controller: controller,
               focusNode: _focus,
+              autofocus: widget.autofocus,
               onChanged: widget.onChanged,
               cursorColor: c.accent,
               textInputAction: TextInputAction.search,

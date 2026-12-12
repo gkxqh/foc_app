@@ -15,6 +15,7 @@ import 'providers/ticket_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/update_provider.dart';
 import 'services/widget_link_service.dart';
+import 'services/wiki_deep_link.dart';
 import 'views/splash/launch_gate.dart';
 
 void main() async {
@@ -47,11 +48,13 @@ void main() async {
   authProvider.onMainAccountChanged = overhaulProvider.onMainAccountChanged;
   unawaited(overhaulProvider.restoreSession());
 
-  runApp(FeiyangApp(
-    authProvider: authProvider,
-    themeProvider: themeProvider,
-    overhaulProvider: overhaulProvider,
-  ));
+  runApp(
+    FeiyangApp(
+      authProvider: authProvider,
+      themeProvider: themeProvider,
+      overhaulProvider: overhaulProvider,
+    ),
+  );
 }
 
 /// 全局 SnackBar 入口：与页面级 ScaffoldMessenger 解耦，
@@ -113,6 +116,7 @@ class _FeiyangAppState extends State<FeiyangApp> {
             debugShowCheckedModeBanner: false,
             // 小组件深链统一经此 key 跳转（WidgetLinkService）
             navigatorKey: WidgetLinkService.navigatorKey,
+            navigatorObservers: [wikiRouteObserver],
             // 全局 SnackBar：401 登出提示在无页面上下文时也能弹出
             scaffoldMessengerKey: rootScaffoldMessengerKey,
             theme: FyTheme.light(),

@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -25,7 +26,8 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
-  bool _rememberLogin = true;
+  // Web 默认不记住设备；移动端沿用历史默认。读取本地偏好后覆盖。
+  bool _rememberLogin = !kIsWeb;
   bool _fyLoading = false;
   bool _othersOpen = false; // 「其他方式」折叠区默认收起
   bool _smsOpen = false; // NO.01 短信表单展开
@@ -38,10 +40,23 @@ class _LoginPageState extends State<LoginPage> {
     SharedPreferences.getInstance().then((prefs) {
       if (!mounted) return;
       setState(() {
-        _rememberLogin = prefs.getBool('remember_enabled') ?? true;
+        _rememberLogin = prefs.getBool('remember_enabled') ?? !kIsWeb;
       });
     });
     _loadSavedAccounts();
+  }
+
+  /// 全局「记住此设备」：所有登录方式共用，关闭时立即清空本机保存账号。
+  Future<void> _setRemember(bool next) async {
+    setState(() => _rememberLogin = next);
+    if (!mounted) return;
+    await context.read<AuthProvider>().setRememberEnabled(next);
+    if (!mounted) return;
+    if (!next) {
+      setState(() => _savedAccounts = const []);
+    } else {
+      await _loadSavedAccounts();
+    }
   }
 
   @override
@@ -137,11 +152,7 @@ class _LoginPageState extends State<LoginPage> {
     if (res.success) {
       showFyToast(context, '验证码已发送，请注意查收', tone: FyTone.ok);
     } else {
-      showFyToast(
-        context,
-        res.message ?? '验证码发送失败',
-        tone: FyTone.danger,
-      );
+      showFyToast(context, res.message ?? '验证码发送失败', tone: FyTone.danger);
     }
   }
 
@@ -255,7 +266,40 @@ class _LoginPageState extends State<LoginPage> {
                                       size: 11,
                                     ),
                                   ),
-                                  const SizedBox(height: 28),
+                                  const SizedBox(height: 14),
+
+                                  // 全局记住设备：对统一登录、短信、扫码、注册都生效。
+                                  // Web 默认不勾选；关闭时清空本机保存账号。
+                                  FyCheckRow(
+                                    value: _rememberLogin,
+                                    onChanged: _setRemember,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '记住此设备',
+                                          style: FyType.text(
+                                            13,
+                                            weight: 600,
+                                            color: c.ink,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _rememberLogin
+                                              ? '30 天内重新打开无需再次验证'
+                                              : '退出后不保留本机快速登录凭据',
+                                          style: FyType.text(
+                                            11.5,
+                                            color: c.dim,
+                                            height: 1.4,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
 
                                   // 本机保存账号（快速切换）
                                   if (_savedAccounts.isNotEmpty) ...[
@@ -353,7 +397,6 @@ class _LoginPageState extends State<LoginPage> {
   /// 短信验证码表单（其他方式 NO.01 展开；过渡期兜底通道）。
   /// 输入框的直角、细线、聚焦强调色由主题统一提供。
   Widget _smsForm(BuildContext context, AuthProvider auth) {
-    final dim = FyColors.of(context).dim;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -389,11 +432,7 @@ class _LoginPageState extends State<LoginPage> {
                       if (RegExp(r'^\d{4,6}$').hasMatch(code)) {
                         _codeController.text = code;
                       } else {
-                        showFyToast(
-                          context,
-                          '剪贴板中没有可用的验证码',
-                          tone: FyTone.warn,
-                        );
+                        showFyToast(context, '剪贴板中没有可用的验证码', tone: FyTone.warn);
                       }
                     },
                   ),
@@ -422,31 +461,6 @@ class _LoginPageState extends State<LoginPage> {
           expand: true,
           busy: auth.isLoading,
           onPressed: _smsLogin,
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: Checkbox(
-                value: _rememberLogin,
-                onChanged: (v) async {
-                  final next = v ?? true;
-                  setState(() => _rememberLogin = next);
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setBool('remember_enabled', _rememberLogin);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '记住此设备 · 30 天内重新打开无需验证码',
-                style: FyType.text(12, color: dim, height: 1.4),
-              ),
-            ),
-          ],
         ),
       ],
     );

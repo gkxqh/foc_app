@@ -73,6 +73,19 @@ class ApiConstants {
   static const String githubApiBase = 'https://api.github.com';
   static const String githubRepo = 'gkxqh/foc_app';
 
+  // Wiki 知识库（2.1）：focapi 代理 MkDocs 产物（静态站无 CORS 头，web 端直连会被拦；
+  // 代理同时统一国内可达性与缓存）。原始站点仅用于拼图片绝对地址。
+  static const String wikiOrigin = 'https://wiki.feiyang.ac.cn';
+  static const String wikiIndex = '/v1/wiki/getIndex';
+  static const String wikiSource = '/v1/wiki/getSource';
+
+  /// MkDocs on_post_build 产出的导航/元信息清单。与站点同批发布；
+  /// 本地验收可用 --dart-define=WIKI_MANIFEST_URL=http://127.0.0.1:8092/... 覆盖。
+  static const String wikiManifest = String.fromEnvironment(
+    'WIKI_MANIFEST_URL',
+    defaultValue: 'https://wiki.feiyang.ac.cn/wiki_manifest.json',
+  );
+
   // Options
   static const List<String> campuses = ['江安', '望江', '华西'];
   static const List<String> deviceTypes = [

@@ -12,9 +12,11 @@ abstract final class FyType {
   static const String monoFont = 'IBM Plex Mono';
 
   static const List<String> _cjk = [
+    // web 端：index.html 声明了 Noto Sans SC 的 @font-face（Google Fonts 分片），
+    // CanvasKit 从浏览器文档字体解析，中文粗体因此真实可用；原生无此字体名，落到系统黑体
+    'Noto Sans SC',
     'PingFang SC',
     'Microsoft YaHei',
-    'Noto Sans SC',
     'Noto Sans CJK SC',
     'sans-serif',
   ];

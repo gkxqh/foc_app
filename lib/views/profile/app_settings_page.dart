@@ -194,9 +194,7 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                 _switchRow(
                   context,
                   '首页显示公告',
-                  config.showAnnouncement
-                      ? '首页顶部展示最新公告与服务须知'
-                      : '首页顶部不展示公告栏',
+                  config.showAnnouncement ? '首页顶部展示最新公告与服务须知' : '首页顶部不展示公告栏',
                   config.showAnnouncement,
                   (v) => config.setShowAnnouncement(v),
                 ),
@@ -215,8 +213,7 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                 '开发者选项',
                 meta: '诊断信息与实验功能',
                 first: true,
-                onTap: () =>
-                    pushFyPage(context, const DeveloperOptionsPage()),
+                onTap: () => pushFyPage(context, const DeveloperOptionsPage()),
               ),
               FyKV(
                 '版本',
@@ -243,35 +240,34 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
     final c = FyColors.of(context);
     return [
       Text(
-        _canSwitchIcon
-            ? '选择桌面图标样式，切换后桌面可能需要几秒刷新'
-            : '当前平台暂不支持应用内切换图标',
+        _canSwitchIcon ? '选择桌面图标样式，切换后桌面可能需要几秒刷新' : '当前平台暂不支持应用内切换图标',
         style: FyType.text(12, color: c.dim, height: 1.4),
       ),
       const SizedBox(height: 14),
-      // 桌面端 _canSwitchIcon 为假：网格照常展示但点按只弹不支持提示
-      Column(
-        children: [
-          for (var i = 0; i < _iconOptions.length; i += 2)
-            Row(
-              children: [
-                for (final option in _iconOptions.sublist(
-                  i,
-                  i + 2 > _iconOptions.length
-                      ? _iconOptions.length
-                      : i + 2,
-                ))
-                  Expanded(child: _iconOption(context, option)),
-                if (_iconOptions.length - i == 1)
-                  const Expanded(child: SizedBox.shrink()),
-              ],
-            ),
-        ],
+      // 桌面/Web 端不支持切换：整块灰掉并禁用点击，不再让卡片看起来可选。
+      Opacity(
+        opacity: _canSwitchIcon ? 1 : 0.42,
+        child: IgnorePointer(
+          ignoring: !_canSwitchIcon,
+          child: Column(
+            children: [
+              for (var i = 0; i < _iconOptions.length; i += 2)
+                Row(
+                  children: [
+                    for (final option in _iconOptions.sublist(
+                      i,
+                      i + 2 > _iconOptions.length ? _iconOptions.length : i + 2,
+                    ))
+                      Expanded(child: _iconOption(context, option)),
+                    if (_iconOptions.length - i == 1)
+                      const Expanded(child: SizedBox.shrink()),
+                  ],
+                ),
+            ],
+          ),
+        ),
       ),
-      if (_iconSwitching) ...[
-        const SizedBox(height: 14),
-        const FyProgress(),
-      ],
+      if (_iconSwitching) ...[const SizedBox(height: 14), const FyProgress()],
     ];
   }
 
@@ -305,7 +301,11 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
               errorBuilder: (_, _, _) => SizedBox(
                 width: 52,
                 height: 52,
-                child: Icon(Icons.broken_image_outlined, size: 20, color: c.dim),
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  size: 20,
+                  color: c.dim,
+                ),
               ),
             ),
             const SizedBox(height: 8),

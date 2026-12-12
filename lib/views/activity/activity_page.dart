@@ -398,7 +398,7 @@ class _EventCard extends StatelessWidget {
                 FyButton('我的抽奖号', kind: FyButtonKind.ghost, onPressed: onLucky),
               const Spacer(),
               FyButton(
-                event.registered ? '已报名' : '立即报名',
+                event.registered ? '已报名' : (event.status == 1 ? '立即报名' : '已结束'),
                 busy: registering,
                 onPressed: canSignUp ? onSignUp : null,
               ),

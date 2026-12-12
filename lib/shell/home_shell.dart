@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../core/layout/window_class.dart';
 import '../fy/fy.dart';
+import '../services/wiki_deep_link.dart';
+import '../views/wiki/wiki_home_page.dart';
+import '../views/wiki/wiki_reader_page.dart';
+import '../views/wiki/wiki_reading_path_page.dart';
 import 'me_page.dart';
 import 'services_page.dart';
 import 'workbench_page.dart';
@@ -28,6 +32,32 @@ class _HomeShellState extends State<HomeShell> {
   ];
 
   late int _index = widget.initialIndex.clamp(0, _destinations.length - 1);
+
+  @override
+  void initState() {
+    super.initState();
+    _openLaunchWiki();
+  }
+
+  /// 从 Web 地址栏的 ?wiki=... 恢复文章（深链 / 刷新）。
+  void _openLaunchWiki() {
+    final path = WikiDeepLink.launchPath;
+    if (path == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // 深链直接落在文章上时，先垫一层知识库首页：
+      // 这样按返回键会回到知识库，而不是直接掉回工作台。
+      Navigator.of(context)
+          .push(FyPageRoute(builder: (_) => const WikiHomePage()));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final page = path == 'reading-path/'
+            ? const WikiReadingPathPage()
+            : WikiReaderPage(path: path, title: '');
+        Navigator.of(context).push(FyPageRoute(builder: (_) => page));
+      });
+    });
+  }
 
   /// 已经建过的页面。其余的等第一次切到再建：入场动效在用户看得到的时候才播，
   /// 启动也不白建两页。建过的页面一直留着，切换不丢状态。

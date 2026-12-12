@@ -43,31 +43,43 @@ class OidcService {
     // state 防 CSRF：回调时必须原样带回
     final state = _randomString(32);
 
-    final uri = Uri.parse(ApiConstants.fyAuthAuthorizeUrl).replace(queryParameters: {
-      // replace() 会整体覆盖 query——route=authorize 必须显式带上，
-      // 否则 IdP 根路径分流会把已登录用户 302 到账号中心而非发码（本地 E2E 实证）
-      'route': 'authorize',
-      'client_id': ApiConstants.fyAuthClientId,
-      'redirect_uri': redirectUri,
-      'response_type': 'code',
-      'scope': ApiConstants.fyAuthScope,
-      'state': state,
-      'code_challenge': challenge,
-      'code_challenge_method': 'S256',
-    });
+    final uri = Uri.parse(ApiConstants.fyAuthAuthorizeUrl).replace(
+      queryParameters: {
+        // replace() 会整体覆盖 query——route=authorize 必须显式带上，
+        // 否则 IdP 根路径分流会把已登录用户 302 到账号中心而非发码（本地 E2E 实证）
+        'route': 'authorize',
+        'client_id': ApiConstants.fyAuthClientId,
+        'redirect_uri': redirectUri,
+        'response_type': 'code',
+        'scope': ApiConstants.fyAuthScope,
+        'state': state,
+        'code_challenge': challenge,
+        'code_challenge_method': 'S256',
+      },
+    );
 
     final String callback;
     try {
-      callback = await FlutterWebAuth2.authenticate(
-        url: uri.toString(),
-        callbackUrlScheme: ApiConstants.fyAuthCallbackScheme,
-        options: kIsWeb
-            ? const FlutterWebAuth2Options(
-                windowName: 'fyauth_login',
-                silentAuth: false,
-              )
-            : const FlutterWebAuth2Options(),
-      );
+      // Web 端用户手动关闭授权弹窗时，flutter_web_auth_2 可能永远不完成；
+      // 超时兜底让登录页的 busy 态能恢复，用户可以重新发起登录。
+      // 正常登录（通行密钥/扫码/邮箱/短信验证码）一般 3 分钟内足够。
+      callback =
+          await FlutterWebAuth2.authenticate(
+            url: uri.toString(),
+            callbackUrlScheme: ApiConstants.fyAuthCallbackScheme,
+            options: kIsWeb
+                ? const FlutterWebAuth2Options(
+                    windowName: 'fyauth_login',
+                    silentAuth: false,
+                  )
+                : const FlutterWebAuth2Options(),
+          ).timeout(
+            const Duration(minutes: 3),
+            onTimeout: () => throw OidcException('登录等待超时，请重试'),
+          );
+    } on OidcException {
+      // 超时等主动抛出的业务错误，保留原始文案。
+      rethrow;
     } on PlatformException catch (e) {
       throw OidcException(_friendlyAuthError(e));
     } catch (e) {
@@ -135,7 +147,9 @@ class OidcService {
 
   // ─────────────────────────── 内部 ───────────────────────────
 
-  static Future<FyAuthTokenPair> _tokenRequest(Map<String, dynamic> body) async {
+  static Future<FyAuthTokenPair> _tokenRequest(
+    Map<String, dynamic> body,
+  ) async {
     final Response res;
     try {
       // form 编码（application/x-www-form-urlencoded 是 CORS 安全类型）：web 端发
@@ -143,8 +157,10 @@ class OidcService {
       // 用预编码字符串 + 显式头，避免 dio BaseOptions 的 application/json 盖回请求头
       // 再触发 CORS 预检（本地 E2E 实证：OPTIONS 被 nginx 405，预检失败即换令牌全断）。
       final formBody = body.entries
-          .map((e) =>
-              '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value.toString())}')
+          .map(
+            (e) =>
+                '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value.toString())}',
+          )
           .join('&');
       res = await _dio.post(
         ApiConstants.fyAuthTokenUrl,
@@ -161,12 +177,17 @@ class OidcService {
           : '';
       if (code == 400 && err == 'invalid_grant') {
         // IdP 明确拒绝：refresh 已轮换/过期/被吊销，这个会话救不回来
-        throw const OidcException('登录状态已过期，请重新登录', kind: OidcErrorKind.rejected);
+        throw const OidcException(
+          '登录状态已过期，请重新登录',
+          kind: OidcErrorKind.rejected,
+        );
       }
       // 其余情况（超时、断网、IdP 5xx、限流、端点异常）不等于登录失效，
       // 调用方据此保留会话而不是把用户登出；只有 token 端点明确回 401 才视为被拒。
       // 拿不准时一律按「暂时不可用」处理：宁可多一次失败，也不清掉仍有效的 30 天凭证
-      final kind = code == 401 ? OidcErrorKind.rejected : OidcErrorKind.unavailable;
+      final kind = code == 401
+          ? OidcErrorKind.rejected
+          : OidcErrorKind.unavailable;
       throw OidcException('统一认证服务响应异常（HTTP $code，$err）', kind: kind);
     }
     final data = res.data;
@@ -185,17 +206,22 @@ class OidcService {
   }
 
   /// code_verifier：48 随机字节的 base64url（64 字符，符合 RFC 7636 的 43-128 区间）
-  static String _generateVerifier() =>
-      base64UrlEncode(List<int>.generate(48, (_) => Random.secure().nextInt(256)))
-          .replaceAll('=', '');
+  static String _generateVerifier() => base64UrlEncode(
+    List<int>.generate(48, (_) => Random.secure().nextInt(256)),
+  ).replaceAll('=', '');
 
   static String _s256(String verifier) =>
-      base64UrlEncode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
+      base64UrlEncode(sha256.convert(ascii.encode(verifier)).bytes)
+          .replaceAll('=', '');
 
   static String _randomString(int length) {
-    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const chars =
+        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final rnd = Random.secure();
-    return List.generate(length, (_) => chars[rnd.nextInt(chars.length)]).join();
+    return List.generate(
+      length,
+      (_) => chars[rnd.nextInt(chars.length)],
+    ).join();
   }
 
   /// 仅测试使用：直接检查取消登录的识别结果。
