@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/ticket_status.dart';
 import '../../core/layout/window_class.dart';
 import '../../fy/fy.dart';
+import '../../mascot/mascot.dart';
 import '../../models/ticket_model.dart';
 import '../../models/tech_stats_model.dart';
 import '../../providers/auth_provider.dart';
@@ -270,6 +271,11 @@ class _TicketsPageState extends State<TicketsPage> {
           _segment == 0
               ? (auth.isTechnician ? '当前没有进行中的工单。' : '您当前没有进行中的报修工单。')
               : '暂无历史已结束工单。',
+          mascot: MascotInteractive(
+            MascotPose.smile,
+            slot: MascotSlot.tickets,
+            semanticLabel: '飞扬娘：暂无工单',
+          ),
           action: _segment == 0 && !auth.isTechnician && config.repairFlag
               ? FyButton(
                   '我要报修',

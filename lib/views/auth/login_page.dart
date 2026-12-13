@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../fy/fy.dart';
+import '../../mascot/mascot.dart';
 import '../../models/saved_account.dart';
 import '../../providers/auth_provider.dart';
 import 'privacy_consent.dart';
@@ -239,10 +240,25 @@ class _LoginPageState extends State<LoginPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  const FyBrand(
-                                    eyebrow: 'FEIYANG',
-                                    en: 'SIGN IN',
-                                    zh: '登录云上飞扬',
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      const Expanded(
+                                        child: FyBrand(
+                                          eyebrow: 'FEIYANG',
+                                          en: 'SIGN IN',
+                                          zh: '登录云上飞扬',
+                                        ),
+                                      ),
+                                      // 迎宾吉祥物：不挤占登录按钮，点击可互动
+                                      MascotInteractive(
+                                        MascotPose.salute,
+                                        slot: MascotSlot.login,
+                                        height: wide ? 150 : 104,
+                                        semanticLabel: '飞扬娘敬礼迎宾',
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(height: 8),
                                   Text(

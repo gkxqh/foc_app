@@ -6,13 +6,13 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../mascot/mascot.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/ticket_service.dart';
 import '../common/count_up_text.dart';
 import '../common/empty_state.dart';
 import '../common/flip_card.dart';
-import '../common/floating_mascot.dart';
 import '../common/page_insets.dart';
 import '../common/pop_in.dart';
 import '../common/responsive_center.dart';
@@ -889,11 +889,13 @@ class TechIdCardBack extends StatelessWidget {
                 Positioned(
                   right: w * 0.05,
                   bottom: h * 0.035,
-                  // 飞扬娘待机浮动（含 PopIn 入场；减弱动态时静止）
-                  child: FloatingMascot(
-                    asset: 'assets/illustrations/fy_q.png',
-                    fallbackIcon: Icons.smart_toy_rounded,
-                    height: h * 0.10,
+                  // 飞扬娘 Q 版待机浮动；卡面恒为深色底，强制用描边变体
+                  child: MascotWidget.pose(
+                    MascotPose.stand,
+                    slot: MascotSlot.techCard,
+                    forceDark: true,
+                    semanticLabel: '技术员证上的飞扬娘',
+                    height: h * 0.24,
                   ),
                 ),
               ],

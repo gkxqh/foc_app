@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../fy/fy.dart';
+import '../../mascot/mascot.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/overhaul_provider.dart';
 import 'admin/admin_login_page.dart';
@@ -122,6 +123,15 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 28),
+          Center(
+            child: MascotInteractive(
+              MascotPose.salute,
+              slot: MascotSlot.overhaul,
+              height: 140,
+              semanticLabel: '大修页的飞扬娘，点击互动',
+            ),
           ),
         ],
       ),

@@ -906,13 +906,22 @@ class FySwitch extends StatelessWidget {
 
 /// 空状态：斜线纹里一句完整的话，有下一步就给一个操作。
 class FyEmpty extends StatelessWidget {
-  const FyEmpty(this.text, {super.key, this.subtitle, this.action});
+  const FyEmpty(this.text, {
+    super.key,
+    this.subtitle,
+    this.action,
+    this.mascot,
+  });
 
   final String text;
 
   /// 主文案下面的补充说明。
   final String? subtitle;
   final Widget? action;
+
+  /// 可选吉祥物插画（一般传 MascotWidget）。留空时保持原有纯文字空态。
+  /// 这里只接 Widget，避免设计系统反向依赖 mascot 模块。
+  final Widget? mascot;
 
   @override
   Widget build(BuildContext context) {
@@ -929,6 +938,10 @@ class FyEmpty extends StatelessWidget {
             // 收缩：放进 Center 这类有界宽松约束里时不撑满整个可用高度
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (mascot != null) ...[
+                mascot!,
+                const SizedBox(height: 10),
+              ],
               Container(
                 color: c.paper,
                 padding: const EdgeInsets.symmetric(

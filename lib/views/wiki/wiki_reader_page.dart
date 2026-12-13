@@ -11,6 +11,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../core/constants/api_constants.dart';
 import '../../fy/fy.dart';
+import '../../mascot/mascot.dart';
 import '../../models/wiki_model.dart';
 import '../../services/wiki_deep_link.dart';
 import '../../services/wiki_service.dart';
@@ -607,89 +608,110 @@ class _WikiReaderPageState extends State<WikiReaderPage> with RouteAware {
         if (tocAvailable)
           FyIconButton(icon: Icons.toc, label: '目录', onTap: _showToc),
       ],
-      body: FutureBuilder<_WikiLoad>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(
-              child: SizedBox(width: 140, child: FyProgress()),
-            );
-          }
-          final err = snap.error;
-          final load = snap.data;
-          if (err != null || load == null) {
-            final message = err is WikiException ? err.message : '页面加载失败';
-            return FyBody(
-              children: [
-                const SizedBox(height: 48),
-                FyNotice(message, onTap: _reload),
-              ],
-            );
-          }
-          if (!_scrolledToTarget) {
-            _scrolledToTarget = true;
-            final target = widget.heading;
-            if (target != null && target.isNotEmpty) {
-              WidgetsBinding.instance.addPostFrameCallback(
-                (_) => Future<void>.delayed(
-                  const Duration(milliseconds: 220),
-                  () => _scrollToHeading(target),
-                ),
-              );
-            }
-          }
-          final style = _style(context);
-          final article = FyBody(
-            maxWidth: 720,
-            onRefresh: _refresh,
-            controller: _scroll,
-            children: [
-              if (load.source.offline)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FyTag('离线缓存 · 内容可能滞后', tone: FyTone.warn),
-                  ),
-                ),
-              _metaLine(load.meta),
-              MarkdownBody(
-                data: load.markdown,
-                selectable: true,
-                styleSheet: style,
-                builders: _headingBuilders(style, load.headings),
-                onTapLink: _onTapLink,
-                imageBuilder: _imageBuilder,
-              ),
-              _tags(load.meta),
-              _actions(load.meta),
-              _neighbors(),
-              const SizedBox(height: 8),
-            ],
-          );
-          final toc = load.headings
-              .where((h) => h.level >= 2 && h.level <= 3)
-              .toList(growable: false);
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 1100 || toc.isEmpty) return article;
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: article),
-                  SizedBox(
-                    width: 240,
-                    child: _WikiTocRail(
-                      headings: toc,
-                      activeHeading: _activeHeading,
-                      onTap: (h) => _scrollToHeading(h.title),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: FutureBuilder<_WikiLoad>(
+              future: _future,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) {
+                  return const Center(
+                    child: SizedBox(width: 140, child: FyProgress()),
+                  );
+                }
+                final err = snap.error;
+                final load = snap.data;
+                if (err != null || load == null) {
+                  final message = err is WikiException ? err.message : '页面加载失败';
+                  return FyBody(
+                    children: [
+                      const SizedBox(height: 48),
+                      FyNotice(message, onTap: _reload),
+                    ],
+                  );
+                }
+                if (!_scrolledToTarget) {
+                  _scrolledToTarget = true;
+                  final target = widget.heading;
+                  if (target != null && target.isNotEmpty) {
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => Future<void>.delayed(
+                        const Duration(milliseconds: 220),
+                        () => _scrollToHeading(target),
+                      ),
+                    );
+                  }
+                }
+                final style = _style(context);
+                final article = FyBody(
+                  maxWidth: 720,
+                  onRefresh: _refresh,
+                  controller: _scroll,
+                  children: [
+                    if (load.source.offline)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FyTag('离线缓存 · 内容可能滞后', tone: FyTone.warn),
+                        ),
+                      ),
+                    _metaLine(load.meta),
+                    MarkdownBody(
+                      data: load.markdown,
+                      selectable: true,
+                      styleSheet: style,
+                      builders: _headingBuilders(style, load.headings),
+                      onTapLink: _onTapLink,
+                      imageBuilder: _imageBuilder,
                     ),
-                  ),
-                ],
-              );
-            },
-          );
-        },
+                    _tags(load.meta),
+                    _actions(load.meta),
+                    _neighbors(),
+                    const SizedBox(height: 8),
+                  ],
+                );
+                final toc = load.headings
+                    .where((h) => h.level >= 2 && h.level <= 3)
+                    .toList(growable: false);
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth < 1100 || toc.isEmpty) {
+                      return article;
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: article),
+                        SizedBox(
+                          width: 240,
+                          child: _WikiTocRail(
+                            headings: toc,
+                            activeHeading: _activeHeading,
+                            onTap: (h) => _scrollToHeading(h.title),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          // Wiki 阅读时的飞扬娘：窄屏悬浮右下，宽屏在右边缘常驻（不压正文）
+          Positioned(
+            right: 16,
+            bottom: 88,
+            child: LayoutBuilder(
+              builder: (context, box) => MascotInteractive(
+                MascotPose.smile,
+                slot: MascotSlot.wiki,
+                height: box.maxWidth >= 1100 ? 160 : 96,
+                semanticLabel: 'Wiki 阅读页的飞扬娘，点击互动',
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../fy/fy.dart';
+import '../../mascot/mascot.dart';
 import '../../models/toolbox_item_model.dart';
 import '../../services/toolbox_service.dart';
 import 'gpu_drivers_page.dart';
@@ -130,6 +131,15 @@ class ToolboxPage extends StatelessWidget {
             ),
             const SizedBox(height: 22),
           ],
+          const SizedBox(height: 8),
+          Center(
+            child: MascotInteractive(
+              MascotPose.stand,
+              slot: MascotSlot.toolbox,
+              height: 140,
+              semanticLabel: '工具箱的飞扬娘，点击互动',
+            ),
+          ),
         ],
       ),
     );

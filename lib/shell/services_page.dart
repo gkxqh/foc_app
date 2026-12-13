@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../fy/fy.dart';
+import '../mascot/mascot.dart';
 import 'service_registry.dart';
 
 /// 服务：全部服务的入口，编号排列，形式对齐 account 账号中心的「我的服务」。
@@ -44,7 +45,16 @@ class ServicesPage extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 20),
+                    Center(
+                      child: MascotInteractive(
+                        MascotPose.smile,
+                        slot: MascotSlot.services,
+                        height: 132,
+                        semanticLabel: '服务页的飞扬娘，点击互动',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     const Center(child: FyMono('// SCU FEIYANG CLUB · FOC')),
                   ],
                 ),
@@ -78,7 +88,11 @@ class _ServiceRow extends StatelessWidget {
             child: Text(
               no.toString().padLeft(2, '0'),
               // 编号是结构标注：黄（未发布的仍是灰）
-              style: FyType.mono(13, weight: 600, color: released ? c.mark : c.dim),
+              style: FyType.mono(
+                13,
+                weight: 600,
+                color: released ? c.mark : c.dim,
+              ),
             ),
           ),
           Expanded(

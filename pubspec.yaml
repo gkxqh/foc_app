@@ -122,6 +122,10 @@ flutter:
     # 吉祥物插画（tool/gen_illustrations.dart 生成）
     - assets/illustrations/fy_q.png
     - assets/illustrations/fy_face.png
+    # 飞扬娘 v3 姿态/表情/立绘（tool/gen_mascot.py 生成，按子目录声明）
+    - assets/mascot/pose/
+    - assets/mascot/expr/
+    - assets/mascot/figure/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

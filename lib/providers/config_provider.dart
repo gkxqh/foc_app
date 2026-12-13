@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../mascot/mascot_config.dart';
 import '../models/sys_config_model.dart';
 import '../models/tech_stats_model.dart';
 import '../services/config_service.dart';
@@ -8,6 +9,9 @@ import '../services/config_service.dart';
 class ConfigProvider extends ChangeNotifier {
   static const _keyShowTechRank = 'pref_show_tech_rank';
   static const _keyShowAnnouncement = 'pref_show_announcement';
+  static const _keyShowMascot = 'pref_show_mascot';
+  static const _keyMascotTone = 'pref_mascot_tone';
+  static String _slotKey(MascotSlot slot) => 'pref_mascot_slot_${slot.name}';
 
   final ConfigService _configService = ConfigService();
 
@@ -23,6 +27,11 @@ class ConfigProvider extends ChangeNotifier {
   int _rankRequestId = 0; // 竞态防护：快速切换 Tab 时只接受最后一次请求的结果
   bool _showTechRank = true; // 首页是否展示技术员英雄榜
   bool _showAnnouncement = true; // 首页是否展示公告栏（仅技术员设置）
+  bool _showMascot = true; // 全站是否展示飞扬娘吉祥物
+  final Map<MascotSlot, bool> _mascotSlots = {
+    for (final slot in MascotSlot.values) slot: true,
+  };
+  MascotTone _mascotTone = MascotTone.mixed;
 
   ConfigProvider() {
     _loadLocalPreferences();
@@ -36,6 +45,14 @@ class ConfigProvider extends ChangeNotifier {
   bool get isLoadingRank => _isLoadingRank;
   bool get showTechRank => _showTechRank;
   bool get showAnnouncement => _showAnnouncement;
+  bool get showMascot => _showMascot;
+  MascotTone get mascotTone => _mascotTone;
+
+  /// 单个展示位是否可见：总开关关闭时所有分类一起隐藏。
+  bool mascotVisible(MascotSlot slot) =>
+      _showMascot && (_mascotSlots[slot] ?? true);
+
+  bool mascotSlotEnabled(MascotSlot slot) => _mascotSlots[slot] ?? true;
 
   Future<void> _loadLocalPreferences() async {
     try {
@@ -47,6 +64,18 @@ class ConfigProvider extends ChangeNotifier {
       final savedAnnounce = prefs.getBool(_keyShowAnnouncement);
       if (savedAnnounce != null) {
         _showAnnouncement = savedAnnounce;
+      }
+      final savedMascot = prefs.getBool(_keyShowMascot);
+      if (savedMascot != null) {
+        _showMascot = savedMascot;
+      }
+      for (final slot in MascotSlot.values) {
+        final saved = prefs.getBool(_slotKey(slot));
+        if (saved != null) _mascotSlots[slot] = saved;
+      }
+      final savedTone = prefs.getInt(_keyMascotTone);
+      if (savedTone != null && savedTone < MascotTone.values.length) {
+        _mascotTone = MascotTone.values[savedTone];
       }
       notifyListeners();
     } catch (_) {}
@@ -73,6 +102,36 @@ class ConfigProvider extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_keyShowAnnouncement, value);
+    } catch (_) {}
+  }
+
+  Future<void> setShowMascot(bool value) async {
+    if (_showMascot == value) return;
+    _showMascot = value;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_keyShowMascot, value);
+    } catch (_) {}
+  }
+
+  Future<void> setMascotSlot(MascotSlot slot, bool value) async {
+    if ((_mascotSlots[slot] ?? true) == value) return;
+    _mascotSlots[slot] = value;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_slotKey(slot), value);
+    } catch (_) {}
+  }
+
+  Future<void> setMascotTone(MascotTone tone) async {
+    if (_mascotTone == tone) return;
+    _mascotTone = tone;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_keyMascotTone, tone.index);
     } catch (_) {}
   }
 

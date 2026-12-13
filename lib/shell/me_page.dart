@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../fy/fy.dart';
+import '../mascot/mascot.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/update_provider.dart';
@@ -291,6 +292,18 @@ class MePage extends StatelessWidget {
                 if (!auth.isLoggedIn) ...[
                   const SizedBox(height: 12),
                   FyButton('登录', expand: true, onPressed: login),
+                ] else ...[
+                  // 登录后占原「登录」按钮的位置；未登录不显示
+                  const SizedBox(height: 2),
+                  Center(
+                    child: MascotInteractive(
+                      MascotPose.salute,
+                      slot: MascotSlot.me,
+                      height: 72,
+                      bubbleHeight: 38,
+                      semanticLabel: '我的卡片里的飞扬娘，点击互动',
+                    ),
+                  ),
                 ],
               ],
             )
@@ -302,6 +315,15 @@ class MePage extends StatelessWidget {
                 if (!auth.isLoggedIn) ...[
                   const SizedBox(width: 12),
                   FyButton('登录', onPressed: login),
+                ] else ...[
+                  const SizedBox(width: 8),
+                  MascotInteractive(
+                    MascotPose.salute,
+                    slot: MascotSlot.me,
+                    height: 72,
+                    bubbleHeight: 38,
+                    semanticLabel: '我的卡片里的飞扬娘，点击互动',
+                  ),
                 ],
               ],
             ),

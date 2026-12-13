@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/constants/service_texts.dart';
 import '../core/constants/ticket_status.dart';
 import '../fy/fy.dart';
+import '../mascot/mascot.dart';
 import '../models/ticket_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/config_provider.dart';
@@ -154,10 +155,23 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   List<Widget> _loggedOut(OverhaulProvider? overhaul) => [
     const SizedBox(height: 24),
     FyIn(
-      child: const FyBrand(
-        eyebrow: 'SICHUAN UNIVERSITY',
-        en: 'FEIYANG',
-        zh: '云上飞扬',
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const Expanded(
+            child: FyBrand(
+              eyebrow: 'SICHUAN UNIVERSITY',
+              en: 'FEIYANG',
+              zh: '云上飞扬',
+            ),
+          ),
+          MascotInteractive(
+            MascotPose.salute,
+            slot: MascotSlot.login,
+            height: 118,
+            semanticLabel: '飞扬娘敬礼迎宾',
+          ),
+        ],
       ),
     ),
     const SizedBox(height: 14),
@@ -223,20 +237,39 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
     return [
       FyIn(
-        child: Wrap(
-          spacing: 34,
-          runSpacing: 14,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            FyStat(
-              '${active.length}',
-              '进行中报修 · ACTIVE',
-              accent: active.isNotEmpty,
+            Expanded(
+              child: Wrap(
+                spacing: 34,
+                runSpacing: 14,
+                children: [
+                  FyStat(
+                    '${active.length}',
+                    '进行中报修 · ACTIVE',
+                    accent: active.isNotEmpty,
+                  ),
+                  if (auth.isTechnician)
+                    FyStat(
+                      '${pool.length}',
+                      '待接单 · POOL',
+                      accent: pool.isNotEmpty,
+                    ),
+                  if (overhaul?.isTechnicianLoggedIn == true)
+                    FyStat('${techOrders.length}', '大修维修单 · OVERHAUL'),
+                  FyStat('${history.length}', '历史工单 · HISTORY'),
+                ],
+              ),
             ),
-            if (auth.isTechnician)
-              FyStat('${pool.length}', '待接单 · POOL', accent: pool.isNotEmpty),
-            if (overhaul?.isTechnicianLoggedIn == true)
-              FyStat('${techOrders.length}', '大修维修单 · OVERHAUL'),
-            FyStat('${history.length}', '历史工单 · HISTORY'),
+            // 有进行中报修时右上角待机；为空时只在下方空态出现，避免两处重复
+            if (active.isNotEmpty)
+              MascotInteractive(
+                MascotPose.stand,
+                slot: MascotSlot.home,
+                height: 92,
+                semanticLabel: '飞扬娘在首页待机',
+              ),
           ],
         ),
       ),
@@ -330,6 +363,11 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               else if (active.isEmpty)
                 FyEmpty(
                   '现在没有进行中的报修。',
+                  mascot: MascotInteractive(
+                    MascotPose.smile,
+                    slot: MascotSlot.tickets,
+                    semanticLabel: '飞扬娘：暂无报修',
+                  ),
                   action: auth.isTechnician
                       ? FyButton(
                           '去接单广场看看',

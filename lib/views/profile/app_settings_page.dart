@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../../fy/fy.dart';
+import '../../mascot/mascot.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/config_provider.dart';
 import 'developer_options_page.dart';
@@ -208,7 +209,9 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                 ),
               ]),
             _card(context, 'APP ICON', '桌面图标', _iconChildren(context)),
+            _buildMascotCard(context, config),
             _card(context, 'SYSTEM', '通用', [
+              const SizedBox(height: 4),
               FyActionRow(
                 '开发者选项',
                 meta: '诊断信息与实验功能',
@@ -341,10 +344,61 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
   // ─────────────── 通用部件 ───────────────
 
   /// 开关行：标题 + 说明在左，开关在右。
+  /// 飞扬娘：总开关 + 说话风格 + 分页面/业务两组的单独开关。
+  Widget _buildMascotCard(BuildContext context, ConfigProvider config) {
+    final c = FyColors.of(context);
+    const pageSlots = <MascotSlot>[
+      MascotSlot.login,
+      MascotSlot.home,
+      MascotSlot.services,
+      MascotSlot.me,
+      MascotSlot.wiki,
+    ];
+    const workSlots = <MascotSlot>[
+      MascotSlot.tickets,
+      MascotSlot.overhaul,
+      MascotSlot.toolbox,
+      MascotSlot.techCard,
+    ];
+    Widget slotRow(MascotSlot slot) => _switchRow(
+      context,
+      slot.label,
+      null,
+      config.mascotSlotEnabled(slot),
+      (v) => config.setMascotSlot(slot, v),
+    );
+
+    return _card(context, 'MASCOT', '飞扬娘', [
+      _switchRow(
+        context,
+        '显示飞扬娘',
+        null,
+        config.showMascot,
+        (v) => config.setShowMascot(v),
+      ),
+      if (config.showMascot) ...[
+        const SizedBox(height: 12),
+        Text('说话风格', style: FyType.text(13, weight: 600, color: c.ink)),
+        const SizedBox(height: 6),
+        FySegmented(
+          options: MascotTone.values.map((t) => t.label).toList(),
+          current: config.mascotTone.index,
+          onChanged: (i) => config.setMascotTone(MascotTone.values[i]),
+        ),
+        const SizedBox(height: 14),
+        FyMono('// 页面', size: 11, color: c.dim),
+        for (final slot in pageSlots) slotRow(slot),
+        const SizedBox(height: 8),
+        FyMono('// 业务', size: 11, color: c.dim),
+        for (final slot in workSlots) slotRow(slot),
+      ],
+    ]);
+  }
+
   Widget _switchRow(
     BuildContext context,
     String title,
-    String subtitle,
+    String? subtitle,
     bool value,
     ValueChanged<bool> onChanged,
   ) {
@@ -358,11 +412,13 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: FyType.text(14, weight: 600, color: c.ink)),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: FyType.text(12, color: c.dim, height: 1.4),
-                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: FyType.text(12, color: c.dim, height: 1.4),
+                  ),
+                ],
               ],
             ),
           ),
