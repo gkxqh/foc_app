@@ -9,6 +9,7 @@ import '../../fy/fy.dart';
 import '../../mascot/mascot.dart';
 import '../../models/saved_account.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/passkey_service.dart';
 import 'privacy_consent.dart';
 import 'qr_login_page.dart';
 import 'register_page.dart';
@@ -32,6 +33,9 @@ class _LoginPageState extends State<LoginPage> {
   bool _fyLoading = false;
   bool _othersOpen = false; // 「其他方式」折叠区默认收起
   bool _smsOpen = false; // NO.01 短信表单展开
+  // 应用内通行密钥直连（Android 原生，非浏览器通道）；设备不支持则不显示入口
+  bool _passkeyAvailable = false;
+  bool _passkeyLoading = false;
   List<SavedAccount> _savedAccounts = [];
   String? _switchingPhone;
 
@@ -45,6 +49,10 @@ class _LoginPageState extends State<LoginPage> {
       });
     });
     _loadSavedAccounts();
+    PasskeyService.instance.isAvailable().then((ok) {
+      if (!mounted || !ok) return;
+      setState(() => _passkeyAvailable = true);
+    });
   }
 
   /// 全局「记住此设备」：所有登录方式共用，关闭时立即清空本机保存账号。
@@ -125,9 +133,26 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  // 扫码登录：用已登录设备扫码授权（过渡期兜底通道）
-  Future<void> _openQrLogin() async {
+  // 应用内通行密钥直连（Android）：本机生物识别过验，不跳浏览器。
+  // 「已取消登录」与统一登录同口径静默。
+  Future<void> _passkeyLogin() async {
+    if (_passkeyLoading) return;
     if (!await _ensurePrivacyAgreed()) return;
+    if (!mounted) return;
+    setState(() => _passkeyLoading = true);
+    final err = await context.read<AuthProvider>().loginWithPasskey();
+    if (!mounted) return;
+    setState(() => _passkeyLoading = false);
+    if (err == null) {
+      showFyToast(context, '登录成功！', tone: FyTone.ok);
+      Navigator.pop(context);
+    } else if (err != '已取消登录') {
+      showFyToast(context, err, tone: FyTone.danger);
+    }
+  }
+
+  // 扫码登录：用已登录设备扫码授权（过渡期兜底通道）
+  Future<void> _openQrLogin() async {    if (!await _ensurePrivacyAgreed()) return;
     if (!mounted) return;
     final ok = await Navigator.push<bool>(
       context,
@@ -275,6 +300,17 @@ class _LoginPageState extends State<LoginPage> {
                                     busy: _fyLoading,
                                     onPressed: _fyLogin,
                                   ),
+                                  // 应用内通行密钥直连：仅设备可用时出现（Android 原生）
+                                  if (_passkeyAvailable) ...[
+                                    const SizedBox(height: 10),
+                                    FyButton(
+                                      '通行密钥直接登录',
+                                      kind: FyButtonKind.ghost,
+                                      expand: true,
+                                      busy: _passkeyLoading,
+                                      onPressed: _passkeyLogin,
+                                    ),
+                                  ],
                                   const SizedBox(height: 10),
                                   Center(
                                     child: FyMono(

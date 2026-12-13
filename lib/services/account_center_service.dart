@@ -1,5 +1,6 @@
 import 'package:cross_file/cross_file.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 /// 飞扬账号中心（account.feiyang.ac.cn）原生接口客户端。
 ///
@@ -39,6 +40,12 @@ class AccountCenterService {
   }) {
     _tokenSupplier = token;
     _refresher = refresh;
+  }
+
+  /// 仅测试使用：注入假 HTTP 适配器，避免测试访问真实网络。
+  @visibleForTesting
+  void debugAttachAdapter(HttpClientAdapter adapter) {
+    _dio.httpClientAdapter = adapter;
   }
 
   String? get _token => _tokenSupplier?.call();
@@ -111,6 +118,24 @@ class AccountCenterService {
   /// 删除通行密钥：{id}
   Future<Map<String, dynamic>> passkeyDelete(int id) =>
       _call('passkey/delete', {'id': id});
+
+  /// 注册挑战：{options:{publicKey: PublicKeyCredentialCreationOptions}}（W3C JSON 序列化，
+  /// challenge/excludeCredentials 已内含且与登录态绑定）；需登录态（Bearer JWT）。
+  Future<Map<String, dynamic>> passkeyRegisterOptions() =>
+      _call('passkey/register_options');
+
+  /// 提交注册 attestation：{name, credential:{id, credentialId, rawId,
+  /// clientDataJSON, attestationObject}}（字段均为 base64url）
+  Future<Map<String, dynamic>> passkeyRegisterVerify({
+    required String name,
+    required Map<String, dynamic> credential,
+  }) => _call('passkey/register_verify', {'name': name, 'credential': credential});
+
+  /// 登录挑战（匿名；同 IP 每小时 60 次）：
+  /// {options:{publicKey: PublicKeyCredentialRequestOptions}}（空 allowCredentials，
+  /// 即可发现凭据免用户名登录；已携带的旧令牌头会被服务端忽略）
+  Future<Map<String, dynamic>> passkeyLoginOptions() =>
+      _call('passkey/login_options');
 
   // ─────────────── 登录设备 ───────────────
 

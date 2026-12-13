@@ -9,6 +9,7 @@ import '../models/saved_account.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/oidc_service.dart';
+import '../services/passkey_service.dart';
 import '../services/widget_snapshot_service.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -391,6 +392,36 @@ class AuthProvider extends ChangeNotifier {
       return e.message;
     } catch (e) {
       // 未知异常也带详情：统一认证是新链路，报错必须可排查
+      final brief = e.toString().replaceAll(RegExp(r'\s+'), ' ');
+      return brief.length > 100
+          ? '登录失败：${brief.substring(0, 100)}…'
+          : '登录失败：$brief';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// 应用内通行密钥直连登录（Android）：本机 Credential Manager 完成断言，
+  /// token 端点 fy_passkey grant 换令牌，不跳浏览器。取消返回 null 文案由页面静默。
+  Future<String?> loginWithPasskey() async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final pair = await PasskeyService.instance.login();
+      await _client.setAuthSession(
+        accessToken: pair.accessToken,
+        refreshToken: pair.refreshToken,
+      );
+      await _finishLogin(null);
+      return null;
+    } on OidcException catch (e) {
+      return e.message;
+    } on PasskeyCancelledException {
+      return '已取消登录';
+    } on PasskeyFlowException catch (e) {
+      return e.message;
+    } catch (e) {
       final brief = e.toString().replaceAll(RegExp(r'\s+'), ' ');
       return brief.length > 100
           ? '登录失败：${brief.substring(0, 100)}…'

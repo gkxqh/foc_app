@@ -122,6 +122,12 @@ class OidcService {
   @visibleForTesting
   static Future<FyAuthTokenPair> Function(String refreshToken)? refreshOverride;
 
+  /// 仅测试使用：注入假 HTTP 适配器（token 端点），避免测试访问真实网络。
+  @visibleForTesting
+  static void debugAttachAdapter(HttpClientAdapter adapter) {
+    _dio.httpClientAdapter = adapter;
+  }
+
   /// 静默续期。注意 refresh 轮换：返回的 refresh_token 是新的，旧的立即作废。
   static Future<FyAuthTokenPair> refresh(String refreshToken) async {
     final override = refreshOverride;
@@ -143,6 +149,61 @@ class OidcService {
         options: Options(contentType: 'application/x-www-form-urlencoded'),
       );
     } catch (_) {}
+  }
+
+  /// 通行密钥直连换令牌（grant_type=fy_passkey）：断言出自 PasskeyService 的
+  /// Credential Manager ceremony。credential 为嵌套结构走 JSON 体——原生端无
+  /// CORS 预检问题；IdP token 端点 JSON/form 双格式兼容。
+  static Future<FyAuthTokenPair> exchangePasskey({
+    required Map<String, dynamic> credential,
+  }) async {
+    final Response res;
+    try {
+      res = await _dio.post(
+        ApiConstants.fyAuthTokenUrl,
+        data: <String, dynamic>{
+          'grant_type': 'fy_passkey',
+          'client_id': ApiConstants.fyAuthClientId,
+          'credential': credential,
+        },
+      );
+    } on DioException catch (e) {
+      final code = e.response?.statusCode ?? 0;
+      final err = e.response?.data is Map
+          ? (e.response!.data['error_description']?.toString() ??
+                e.response!.data['error']?.toString() ??
+                '')
+          : '';
+      // 400 = IdP 明确拒绝（挑战过期/断言无效/凭据失效），其余按「暂时不可用」处理
+      throw OidcException(
+        _friendlyPasskeyError(err, code),
+        kind: code == 400 ? OidcErrorKind.rejected : OidcErrorKind.unavailable,
+      );
+    }
+    final data = res.data;
+    if (res.statusCode != 200 || data is! Map || data['access_token'] == null) {
+      throw OidcException(
+        '统一认证服务响应异常（HTTP ${res.statusCode}）',
+        kind: OidcErrorKind.unavailable,
+      );
+    }
+    return FyAuthTokenPair(
+      accessToken: data['access_token'].toString(),
+      refreshToken: data['refresh_token']?.toString() ?? '',
+      expiresIn: (data['expires_in'] is int) ? data['expires_in'] as int : 0,
+      idToken: data['id_token']?.toString(),
+    );
+  }
+
+  static String _friendlyPasskeyError(String status, int code) {
+    if (code == 429) return '尝试过于频繁，请稍后再试';
+    return switch (status) {
+      'challenge_invalid' => '验证已过期，请重试',
+      'credential_not_found' => '这台设备上的通行密钥已失效，请重新绑定',
+      'assertion_failed' => '通行密钥验证未通过，请重试',
+      'invalid_params' => '通行密钥验证数据异常，请重试',
+      _ => '通行密钥登录失败（HTTP $code，$status）',
+    };
   }
 
   // ─────────────────────────── 内部 ───────────────────────────

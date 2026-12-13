@@ -8,6 +8,8 @@ import '../../fy/fy.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/account_center_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/oidc_service.dart';
+import '../../services/passkey_service.dart';
 import '../auth/login_page.dart';
 
 /// 账号与安全：飞扬账号的原生内嵌页。
@@ -573,13 +575,31 @@ class _AccountPageState extends State<AccountPage> {
       return;
     }
     final list = (res['passkeys'] as List?) ?? const [];
+    final canRegisterHere = PasskeyService.instance.isSupportedOnDevice;
     await showFySheet<void>(
       context,
       en: 'PASSKEYS',
       title: '通行密钥',
       children: [
+        if (canRegisterHere) ...[
+          FyButton(
+            '新增通行密钥',
+            kind: FyButtonKind.ghost,
+            expand: true,
+            onPressed: () {
+              Navigator.pop(context);
+              _registerPasskeyFlow();
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
         if (list.isEmpty)
-          const FyEmpty('还没有注册通行密钥。', subtitle: '新增通行密钥请到 account.feiyang.ac.cn 网页端完成')
+          FyEmpty(
+            '还没有注册通行密钥。',
+            subtitle: canRegisterHere
+                ? '注册后可用本机生物识别免密登录飞扬账号'
+                : '新增通行密钥请到 account.feiyang.ac.cn 网页端完成',
+          )
         else
           FyPanel(
             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -592,8 +612,87 @@ class _AccountPageState extends State<AccountPage> {
           ),
         if (list.isNotEmpty) ...[
           const SizedBox(height: 10),
-          FyNotice('新增通行密钥需要平台安全验证，请到 account.feiyang.ac.cn 网页端完成。', tone: FyTone.neutral),
+          FyNotice(
+            canRegisterHere
+                ? '同一把通行密钥在 App 与网页端通用（飞扬账号 · feiyang.ac.cn）。'
+                : '新增通行密钥需要平台安全验证，请到 account.feiyang.ac.cn 网页端完成。',
+            tone: FyTone.neutral,
+          ),
         ],
+      ],
+    );
+  }
+
+  /// App 内直接注册：输名称 → Credential Manager 生物识别创建 → 服务端入账。
+  /// 用户在系统验证面板取消 = 静默返回，不打断页面。
+  Future<void> _registerPasskeyFlow() async {
+    if (!PasskeyService.instance.isSupportedOnDevice) return;
+    final nameCtrl = TextEditingController(text: '我的安卓设备');
+    var busy = false;
+    await showFySheet<void>(
+      context,
+      en: 'NEW PASSKEY',
+      title: '新增通行密钥',
+      children: [
+        StatefulBuilder(
+          builder: (sheetContext, setSheetState) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const FyMono('// 创建后本机生物识别可直接登录飞扬账号', size: 11),
+              const SizedBox(height: 12),
+              FyField(
+                controller: nameCtrl,
+                label: '密钥名称',
+                hint: '便于辨认，如：小米 14 · 指纹',
+                maxLength: 64,
+                enabled: !busy,
+                onChanged: (_) => setSheetState(() {}),
+              ),
+              const SizedBox(height: 18),
+              FyButton(
+                busy ? '创建中…' : '开始创建',
+                large: true,
+                expand: true,
+                busy: busy,
+                onPressed: busy || nameCtrl.text.trim().isEmpty
+                    ? null
+                    : () async {
+                        setSheetState(() => busy = true);
+                        showFyToast(sheetContext, '请按系统提示完成生物识别验证…');
+                        try {
+                          await PasskeyService.instance.register(
+                            name: nameCtrl.text.trim(),
+                          );
+                          if (!sheetContext.mounted) return;
+                          Navigator.pop(sheetContext);
+                          if (!mounted) return;
+                          showFyToast(context, '通行密钥已创建', tone: FyTone.ok);
+                          _reload();
+                        } on PasskeyCancelledException {
+                          if (sheetContext.mounted) {
+                            setSheetState(() => busy = false);
+                          }
+                        } on PasskeyFlowException catch (e) {
+                          if (sheetContext.mounted) {
+                            setSheetState(() => busy = false);
+                            showFyToast(sheetContext, e.message, tone: FyTone.danger);
+                          }
+                        } on OidcException catch (e) {
+                          if (sheetContext.mounted) {
+                            setSheetState(() => busy = false);
+                            showFyToast(sheetContext, e.message, tone: FyTone.danger);
+                          }
+                        } catch (e) {
+                          if (sheetContext.mounted) {
+                            setSheetState(() => busy = false);
+                            showFyToast(sheetContext, '注册失败：$e', tone: FyTone.danger);
+                          }
+                        }
+                      },
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
