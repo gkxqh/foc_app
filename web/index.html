@@ -25,6 +25,19 @@
     }
   </script>
 
+  <script>
+    // passkeys 插件（通行密钥，仅 Android 启用）的 web 实现注册时要求全局
+    // PasskeyAuthenticator 已存在，缺失会在启动期抛未处理异常致 App 卡闪屏
+    // （曾致 web 正式版 2.0.0 无法启动）。App 内所有通行密钥入口都按平台
+    // 门控，web 永不调用它，这里给空实现即可；将来若启用 web 通行密钥，
+    // 把本 stub 换成 Corbado 官方 bundle.js（见 passkeys_web CHANGELOG 2.6.0）。
+    window.PasskeyAuthenticator = {
+      init: function () {},
+      register: function () { return Promise.reject(new Error('passkeys unavailable on web')); },
+      authenticate: function () { return Promise.reject(new Error('passkeys unavailable on web')); },
+    };
+  </script>
+
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta http-equiv="Content-Language" content="zh-CN">
