@@ -27,6 +27,8 @@ class _ActivityPageState extends State<ActivityPage> {
   bool _wasLoggedIn = false;
   String? _loadError;
   String? _registeringEventId; // 正在提交报名的活动
+  int _signupDoneTick = 0; // 报名成功计数：自增触发对应卡片的黄条穿过
+  String? _signupDoneEventId; // 最近一次报名成功的活动，仅这张卡片播
 
   @override
   void didChangeDependencies() {
@@ -181,6 +183,9 @@ class _ActivityPageState extends State<ActivityPage> {
   Widget _eventCard(int i) => _EventCard(
     event: _events[i],
     registering: _registeringEventId == _events[i].id.toString(),
+    doneTick: _signupDoneEventId == _events[i].id.toString()
+        ? _signupDoneTick
+        : 0,
     onLucky: () => _checkLuckyNumber(_events[i]),
     onSignUp: () => _signUp(_events[i]),
   );
@@ -219,11 +224,17 @@ class _ActivityPageState extends State<ActivityPage> {
       freeTimes: result.freeTimes,
     );
     if (!mounted) return;
-    setState(() => _registeringEventId = null);
     if (ok) {
+      // 成功：先记下这张卡片并自增计数触发黄条穿过，toast 与刷新照旧。
+      setState(() {
+        _registeringEventId = null;
+        _signupDoneEventId = event.id.toString();
+        _signupDoneTick++;
+      });
       showFyToast(context, '报名成功！', tone: FyTone.ok);
       _fetchEvents();
     } else {
+      setState(() => _registeringEventId = null);
       showFyToast(context, '报名失败，请稍后重试', tone: FyTone.danger);
     }
   }
@@ -317,12 +328,14 @@ class _EventCard extends StatelessWidget {
   const _EventCard({
     required this.event,
     required this.registering,
+    this.doneTick = 0,
     required this.onLucky,
     required this.onSignUp,
   });
 
   final EventModel event;
   final bool registering;
+  final int doneTick;
   final VoidCallback onLucky;
   final VoidCallback onSignUp;
 
@@ -400,6 +413,8 @@ class _EventCard extends StatelessWidget {
               FyButton(
                 event.registered ? '已报名' : (event.status == 1 ? '立即报名' : '已结束'),
                 busy: registering,
+                doneTick: doneTick,
+                doneLabel: '已报名',
                 onPressed: canSignUp ? onSignUp : null,
               ),
             ],

@@ -43,6 +43,10 @@ abstract final class Fy {
   static const Duration drive = Duration(milliseconds: 260);
   static const Duration power = Duration(milliseconds: 520);
   static const Duration comeRow = Duration(milliseconds: 320);
+  /// 换页快门的进场时长。比返场长，让 mech 的慢起段展开。
+  static const Duration shutterIn = Duration(milliseconds: 500);
+
+  /// 换页快门的返场时长。返回是用户想尽快离开，保持利落。
   static const Duration shutter = Duration(milliseconds: 360);
   static const Duration fill = Duration(milliseconds: 450);
   static const Duration scrimIn = Duration(milliseconds: 200);

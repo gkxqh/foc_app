@@ -343,18 +343,155 @@ class _BladePainter extends CustomPainter {
       old.dx != dx || old.slant != slant || old.opacity != opacity;
 }
 
-/// 新页面统一走这条路由：快门转场，时长 360ms。
+/// 新页面统一走这条路由：快门转场，进场 500ms、返场 360ms。
 class FyPageRoute<T> extends MaterialPageRoute<T> {
   FyPageRoute({required super.builder, super.settings, super.fullscreenDialog});
 
   @override
   Duration get transitionDuration =>
-      Fy.reduceMotion ? Duration.zero : Fy.shutter;
+      Fy.reduceMotion ? Duration.zero : Fy.shutterIn;
 
   @override
-  Duration get reverseTransitionDuration => transitionDuration;
+  Duration get reverseTransitionDuration =>
+      Fy.reduceMotion ? Duration.zero : Fy.shutter;
 }
 
 /// 推入一个页面。
 Future<T?> pushFyPage<T>(BuildContext context, Widget page) =>
     Navigator.of(context).push<T>(FyPageRoute(builder: (_) => page));
+
+/// 首访三色条：朱红 / 结构黄（警戒纹）/ 墨白，自左扫入，右端斜切随行进落直。
+///
+/// 三条起点依次晚 45ms、终点对齐在 600ms（600 / 555 / 510ms，mech）。
+/// 用在一次访问的第一屏字标下方，宽度约 160，左对齐；播完保持终态。
+/// 减少动效时直接显示完整的三条。
+class FyTriStrip extends StatefulWidget {
+  const FyTriStrip({super.key, this.width = 160});
+
+  /// 色条总宽。默认 160，贴在字标下方做结构标识，不通栏。
+  final double width;
+
+  @override
+  State<FyTriStrip> createState() => _FyTriStripState();
+}
+
+class _FyTriStripState extends State<FyTriStrip>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller =
+      AnimationController(vsync: this, duration: Fy.settle);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final duration = Fy.d(context, Fy.settle);
+    if (duration == Duration.zero) {
+      _controller.value = 1;
+    } else {
+      _controller.duration = duration;
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FyColors.of(context);
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => SizedBox(
+        width: widget.width,
+        height: 13,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _StripLane(t: _controller.value, delay: 0, height: 4, color: c.accent, c: c),
+            const SizedBox(height: 2),
+            _StripLane(
+              t: _controller.value,
+              delay: 0.075,
+              height: 2,
+              color: c.mark,
+              c: c,
+              hatched: true,
+            ),
+            const SizedBox(height: 2),
+            _StripLane(
+              t: _controller.value,
+              delay: 0.15,
+              height: 1,
+              color: c.ink2,
+              c: c,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StripLane extends StatelessWidget {
+  const _StripLane({
+    required this.t,
+    required this.delay,
+    required this.height,
+    required this.color,
+    required this.c,
+    this.hatched = false,
+  });
+
+  final double t;
+  final double delay;
+  final double height;
+  final Color color;
+  final FyColors c;
+  final bool hatched;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ((t - delay) / (1 - delay)).clamp(0.0, 1.0);
+    final k = Fy.mech.transform(p);
+    return ClipPath(
+      clipper: _StripClipper(k),
+      child: SizedBox(
+        height: height,
+        child: ColoredBox(
+          color: color,
+          child: hatched
+              ? FyHatch(
+                  color: c.onAccent,
+                  alpha: 0.75,
+                  step: 5,
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
+/// 自左露出，同时右端斜切随 k 落直（18px → 0）。
+class _StripClipper extends CustomClipper<Path> {
+  const _StripClipper(this.k);
+
+  final double k;
+
+  @override
+  Path getClip(Size size) {
+    final right = size.width * k;
+    final slant = 18 * (1 - k);
+    return Path()
+      ..moveTo(0, 0)
+      ..lineTo(right, 0)
+      ..lineTo(right - slant, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_StripClipper old) => old.k != k;
+}

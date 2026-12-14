@@ -132,6 +132,12 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       child: Column(
         children: [
           FyTopBar(en: 'WORKBENCH', title: '工作台', size: 24),
+          // 首访三色条：贴在命令栏下方、字标区上方。工作台在 IndexedStack
+          // 中保活，切栏目不重建，动画在会话内只播一次（刷新页面重播）。
+          const Padding(
+            padding: EdgeInsets.fromLTRB(Fy.pagePad, 10, 0, 2),
+            child: FyTriStrip(),
+          ),
           Expanded(
             child: _Frame(
               onRefresh: _refreshData,

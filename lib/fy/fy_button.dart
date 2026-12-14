@@ -25,6 +25,8 @@ class FyButton extends StatefulWidget {
     this.large = false,
     this.expand = false,
     this.busy = false,
+    this.doneTick = 0,
+    this.doneLabel,
   });
 
   final String label;
@@ -37,6 +39,13 @@ class FyButton extends StatefulWidget {
   final bool expand;
   final bool busy;
 
+  /// 成功反馈：自增计数器，每次变化触发一次黄色穿过（仅 primary 生效）。
+  /// 调用方在请求成功后 +1；连续成功也能逐次触发。
+  final int doneTick;
+
+  /// 穿过期间短暂显示的文字，如「已保存」。不传则只穿条、不换字。
+  final String? doneLabel;
+
   @override
   State<FyButton> createState() => _FyButtonState();
 }
@@ -44,9 +53,24 @@ class FyButton extends StatefulWidget {
 class _FyButtonState extends State<FyButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _wipe = AnimationController(vsync: this);
+  late final AnimationController _done = AnimationController(vsync: this);
   bool _pressed = false;
   bool _hovered = false;
   bool _focused = false;
+
+  @override
+  void didUpdateWidget(covariant FyButton old) {
+    super.didUpdateWidget(old);
+    if (widget.doneTick == old.doneTick) return;
+    // 只在自增时触发；计数回落（如复用 widget）不播。首播要求从 0 起。
+    if (widget.doneTick < old.doneTick || widget.doneTick == 0) return;
+    if (widget.kind != FyButtonKind.primary) return;
+    final duration = Fy.d(context, Fy.settle);
+    if (duration == Duration.zero) return;
+    _done.duration = duration;
+    _done.value = 0;
+    _done.animateTo(1, curve: Fy.mech);
+  }
 
   bool get _enabled => widget.onPressed != null && !widget.busy;
   bool get _active => _enabled && (_pressed || _hovered);
@@ -67,6 +91,7 @@ class _FyButtonState extends State<FyButton>
   @override
   void dispose() {
     _wipe.dispose();
+    _done.dispose();
     super.dispose();
   }
 
@@ -122,7 +147,7 @@ class _FyButtonState extends State<FyButton>
     final size = widget.large ? 16.0 : 14.0;
     final padding = EdgeInsets.symmetric(horizontal: widget.large ? 26 : 22);
 
-    Widget face(Color color) => Row(
+    Widget face(Color color, {String? label}) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (widget.icon != null) ...[
@@ -131,7 +156,7 @@ class _FyButtonState extends State<FyButton>
         ],
         Flexible(
           child: Text(
-            widget.label,
+            label ?? widget.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: FyType.label(color, size: size),
@@ -146,12 +171,28 @@ class _FyButtonState extends State<FyButton>
         height: widget.large ? 54 : Fy.touch,
         width: widget.expand ? double.infinity : null,
         child: AnimatedBuilder(
-          animation: _wipe,
+          animation: Listenable.merge([_wipe, _done]),
           builder: (context, _) {
             final t = _wipe.value.clamp(0.0, 1.0);
+            final d = _done.value;
+            final faceLabel = widget.doneLabel != null && d > 0 && d < 1
+                ? widget.doneLabel
+                : null;
             return Stack(
               children: [
                 Positioned.fill(child: ColoredBox(color: restFill)),
+                // 成功反馈：一道结构黄从左穿过按钮一次，600ms mech。
+                // 放在文字下方，穿过时文字始终可读。
+                if (d > 0 && d < 1)
+                  Positioned.fill(
+                    child: ClipPath(
+                      clipper: const ShapeBorderClipper(shape: FyCutBorder.click()),
+                      child: FractionalTranslation(
+                        translation: Offset(2 * d - 1, 0),
+                        child: ColoredBox(color: c.mark),
+                      ),
+                    ),
+                  ),
                 Positioned.fill(
                   child: FractionallySizedBox(
                     alignment: Alignment.centerLeft,
@@ -164,7 +205,7 @@ class _FyButtonState extends State<FyButton>
                   padding: padding,
                   child: Center(
                     widthFactor: widget.expand ? null : 1,
-                    child: face(restInk),
+                    child: face(restInk, label: faceLabel),
                   ),
                 ),
                 // 被擦到的部分文字反色：同一份文字按擦入宽度裁切后叠在上面。
@@ -178,7 +219,7 @@ class _FyButtonState extends State<FyButton>
                           padding: padding,
                           child: Center(
                             widthFactor: widget.expand ? null : 1,
-                            child: face(activeInk),
+                            child: face(activeInk, label: faceLabel),
                           ),
                         ),
                       ),
