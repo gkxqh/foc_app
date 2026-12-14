@@ -131,16 +131,24 @@ class _FeiyangAppState extends State<FeiyangApp> {
                 child: ColoredBox(
                   color: FyColors.of(context).paper,
                   child: FyGround(
-                    child: MediaQuery(
-                      // 全局文字缩放（我的 → 外观）；
-                      // 布局覆盖（开发者选项）挂在 Navigator 之上，所有路由的断点函数统一受控
-                      data: MediaQuery.of(context).copyWith(
-                        textScaler: TextScaler.linear(theme.textScale),
-                      ),
-                      child: Consumer<DevOptionsProvider>(
-                        builder: (_, dev, inner) =>
-                            LayoutOverride(mode: dev.layoutMode, child: inner!),
-                        child: child!,
+                    // 兜底 Material：TicketsPage 等少数页面没有自己的 Scaffold，
+                    // 其中的 Text 会掉进 DefaultTextStyle.fallback（Flutter 的
+                    // 「缺 Material」警告样式：红色 + 双黄下划线）。FyType 只
+                    // 覆盖字号颜色不覆盖 decoration，双黄线会透出来贴在每段
+                    // 文字下面。这里用透明 Material 统一重置环境文字样式。
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: MediaQuery(
+                        // 全局文字缩放（我的 → 外观）；
+                        // 布局覆盖（开发者选项）挂在 Navigator 之上，所有路由的断点函数统一受控
+                        data: MediaQuery.of(context).copyWith(
+                          textScaler: TextScaler.linear(theme.textScale),
+                        ),
+                        child: Consumer<DevOptionsProvider>(
+                          builder: (_, dev, inner) =>
+                              LayoutOverride(mode: dev.layoutMode, child: inner!),
+                          child: child!,
+                        ),
                       ),
                     ),
                   ),
