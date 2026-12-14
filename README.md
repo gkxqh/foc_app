@@ -1,14 +1,24 @@
-[![云上飞扬：四川大学飞扬俱乐部的设备报修服务平台客户端](assets/banner.webp)](https://foc.feiyang.ac.cn)
+<a href="https://foc.feiyang.ac.cn">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner.webp">
+    <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.webp">
+    <img src="assets/banner-light.webp" alt="云上飞扬：四川大学飞扬俱乐部的设备报修服务平台客户端">
+  </picture>
+</a>
 
-[![version](https://img.shields.io/badge/version-2.0.0%20beta-FF5340)](https://github.com/gkxqh/foc_app/tree/v2)
-[![platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Web-blue)](#下载)
-[![flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)](https://flutter.dev)
-[![dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)](https://dart.dev)
-[![license](https://img.shields.io/badge/license-private-lightgrey)](#)
+![version](https://img.shields.io/badge/version-2.0.0-FF5340)
 
-**云上飞扬（Feiyang on Cloud）** 是四川大学飞扬俱乐部为全校师生打造的一体化设备服务平台客户端，包括报修、技术员接单维修、查阅维修知识库、参与社团活动等功能。本分支是 **2.0 重构版**——界面与交互全面升级，并新增飞扬统一身份认证、内置 Wiki 知识库、维修工具箱，以及“飞扬娘”。
+![platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Web-blue)
 
-- 网页版（2.0 Beta）：<https://beta.feiyang.ac.cn>
+![flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter)
+
+![dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart)
+
+![license](https://img.shields.io/badge/license-private-lightgrey)
+
+**云上飞扬（Feiyang on Cloud）** 是四川大学飞扬俱乐部为全校师生打造的一体化设备服务平台客户端，包括报修、技术员接单维修、查阅维修知识库、参与社团活动等功能。**2.0.0 正式版已上线**——界面与交互全面升级，并新增飞扬统一身份认证、内置 Wiki 知识库、维修工具箱，以及“飞扬娘”。
+
+- 正式网页版：<https://app.feiyang.ac.cn>
 - 项目介绍页：<https://foc.feiyang.ac.cn>
 - 知识库：<https://wiki.feiyang.ac.cn>（App 中亦内置 Wiki）
 - 统一身份认证：<https://account.feiyang.ac.cn>
@@ -17,7 +27,7 @@
 
 ### 🛠 报修与工单
 
-- 引导式报修表单：设备信息、故障描述与图片上传，报修须知强制确认
+- 引导式报修表单：设备信息、故障描述与图片上传
 - 工单全流程可视：报修 → 接单 → 维修 → 双向确认 → 完成 / 取消
 - **接单广场**：待接单工单加急置顶，按校区筛选、按等待时长或发布时间排序，直接接单
 - 扫码接单 / 转单码接单，转单二维码动态生成，凭据用后轮换
@@ -29,9 +39,9 @@
 - 接单意愿、跨校区接单、同时接单上限管理
 - 技术员英雄榜（总榜 / 月榜）、年度维修总结、可翻转的技术员证
 
-### 📚 Wiki 知识库（2.1）
+### 📚 Wiki 知识库
 
-- 内置[飞扬 Wiki](https://wiki.feiyang.ac.cn) ：栏目浏览、标签索引、阅读路径、全文检索
+- 内置[飞扬 Wiki](https://wiki.feiyang.ac.cn)：栏目浏览、标签索引、阅读路径、全文检索
 - 正文按 Markdown 源渲染，上下篇翻页，跟随深色模式
 - 索引与页面清单落盘，**离线可搜**，数据可能滞后时会明确提示
 
@@ -68,44 +78,30 @@
 - Android 桌面小组件：「接单工作台」与「我的报修」，点击直达对应页面
 - 应用内检查更新并下载安装（Android）
 
-## 下载
+## 使用
 
-| 渠道 | 地址 |
-|---|---|
-| 网页版（2.0 Beta） | <https://beta.feiyang.ac.cn> |
-| Android / macOS 稳定版（1.5.x） | <https://github.com/gkxqh/foc_app/releases> |
-| 安卓镜像（稳定版，始终指向最新） | <https://app.feiyang.ac.cn/apk/foc_app_arm64.apk> |
-| 项目介绍页 | <https://foc.feiyang.ac.cn> |
-
-> 2.0 尚在内测：网页版已上线 Beta 通道，安装包随内测批次分发，正式 Release 待稳定后发布。Android 按设备架构选择 APK（不确定就选 arm64）。
+| 渠道                      | 地址                                                     |
+| ----------------------- | ------------------------------------------------------ |
+| 网页版（2.0.0）              | <https://app.feiyang.ac.cn>                            |
+| Android / macOS（v2.0.0） | <https://github.com/gkxqh/foc_app/releases/tag/v2.0.0> |
+| 安卓镜像（arm64，始终指向最新正式版）   | <https://app.feiyang.ac.cn/apk/foc_app_arm64.apk>      |
+| 项目介绍页                   | <https://foc.feiyang.ac.cn>                            |
 
 ## 技术栈
 
-| 类别 | 选型 |
-|---|---|
-| 框架 | Flutter 3.x / Dart 3.x |
-| 状态管理 | Provider（`ChangeNotifier`） |
-| 网络层 | Dio 5.x（Bearer 注入、401 自动登出、错误防御） |
-| 统一身份认证 | flutter_web_auth_2（系统浏览器 OIDC + PKCE S256） |
-| 扫码 / 二维码 | mobile_scanner · qr_flutter |
-| Markdown 渲染 | flutter_markdown_plus（公告、Wiki 正文、条款） |
-| 图片 | image_picker + 七牛云直传 · cached_network_image |
-| 桌面小组件 | home_widget（原生 RemoteViews 快照模式） |
-| 应用内更新 | package_info_plus + GitHub Release API |
-| 动态图标 | flutter_dynamic_icon_plus |
-| 本地存储 | shared_preferences |
-
-## 设计系统 fy
-
-2.0 的全部视觉由 `lib/fy/` 的一套自研设计系统驱动，与统一身份认证网页端（account.feiyang.ac.cn）同族：
-
-- **形状**：右上 + 左下各切一刀的切角语言，普通元素与大面积面板两级切角尺寸
-- **色彩**：暗色「纸面」底 `#0D0D0F` + 主色朱红 `#FF5340` + 标记黄 `#FFD800`，状态色语义化（成功 / 警告 / 信息）
-- **动效**：`snap`（迅速到位后稳住）、`mech`（慢起硬停）等命名曲线与统一时长 token；系统「减弱动态」时全链路直接呈现最终状态
-- **字型**：Chakra Petch（拉丁展示）+ IBM Plex Mono（数据与代码位），中文走系统字型
-- **底纹**：页面 40px 方格网，深浅主题各自微调
-
-关键界面可通过设计预览在深浅主题、多种尺寸下批量渲染成图（见下）。
+| 类别          | 选型                                          |
+| ----------- | ------------------------------------------- |
+| 框架          | Flutter 3.x / Dart 3.x                      |
+| 状态管理        | Provider（`ChangeNotifier`）                  |
+| 网络层         | Dio 5.x（Bearer 注入、401 自动登出、错误防御）            |
+| 统一身份认证      | flutter_web_auth_2（系统浏览器 OIDC + PKCE S256）  |
+| 扫码 / 二维码    | mobile_scanner · qr_flutter                 |
+| Markdown 渲染 | flutter_markdown_plus（公告、Wiki 正文、条款）        |
+| 图片          | image_picker + 七牛云直传 · cached_network_image |
+| 桌面小组件       | home_widget（原生 RemoteViews 快照模式）            |
+| 应用内更新       | package_info_plus + GitHub Release API      |
+| 动态图标        | flutter_dynamic_icon_plus                   |
+| 本地存储        | shared_preferences                          |
 
 ## 项目结构
 
@@ -139,8 +135,8 @@ flutter run                      # iOS / Android 真机或模拟器
 提交前确保静态分析与测试全绿：
 
 ```bash
-flutter analyze     # 必须 No issues found!
-flutter test        # 单元 + Widget 测试（大修状态机、吉祥物资产与互动、Wiki、扫码登录等 30 个文件）
+flutter analyze     # 静态分析（应无 error / warning）
+flutter test        # 单元 + Widget 测试（大修状态机、通行密钥、吉祥物资产与互动、Wiki、扫码登录等 31 个文件）
 ```
 
 设计预览与本地 Web 服务：
@@ -166,12 +162,12 @@ python tool/gen_mascot.py              # 飞扬娘姿态/表情/立绘管线（�
 
 ## 文档
 
-> ⚠️ 本仓库为**公开仓库**。架构、接口真实行为、部署路径与服务端补丁清单等运维细节，按安全约定**不入库**，只在本地工作区维护。需要请向维护者索取。对外措辞用「源码公开」而非「开源」。
+> ⚠️ 本仓库为**公开仓库**。架构、接口真实行为、部署路径与服务端补丁清单等运维细节均**不入库**，只在本地工作区维护。需要请向维护者索取。对外措辞用「源码公开」而非「开源」。
 
 ## 相关项目
 
 - [fyscu/wiki](https://github.com/fyscu/wiki) — 飞扬 Wiki，App 内置知识库的源站点
-- [fyscu/foc_fe](https://github.com/fyscu/foc_fe) — 微信小程序「云上飞扬」（原版生产前端）
+- [gkxqh/foc\_fe](https://github.com/gkxqh/foc_fe) — 微信小程序「云上飞扬」（原版生产前端）
 - `gkxqh/fy_auth` — 统一身份认证与账号中心（account.feiyang.ac.cn）
 
 ---
