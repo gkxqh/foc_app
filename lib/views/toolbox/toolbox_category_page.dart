@@ -96,10 +96,10 @@ class _ToolCard extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              FyButton(
+              FyCopyButton(
                 '复制官网',
-                kind: FyButtonKind.ghost,
-                onPressed: () => _copy(context, item.officialUrl),
+                value: item.officialUrl,
+                toast: '已复制官网链接',
               ),
               const Spacer(),
               if (hasDownload)
@@ -117,12 +117,6 @@ class _ToolCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  void _copy(BuildContext context, String url) {
-    Clipboard.setData(ClipboardData(text: url));
-    HapticFeedback.selectionClick();
-    showFyToast(context, '已复制官网链接', tone: FyTone.ok);
   }
 
   Future<void> _launch(BuildContext context, String raw) async {

@@ -92,14 +92,10 @@ class _DriverCard extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              FyButton(
+              FyCopyButton(
                 '复制链接',
-                kind: FyButtonKind.ghost,
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: item.official));
-                  HapticFeedback.selectionClick();
-                  showFyToast(context, '已复制官网链接到剪贴板', tone: FyTone.ok);
-                },
+                value: item.official,
+                toast: '已复制官网链接到剪贴板',
               ),
               const Spacer(),
               if (hasDownload)

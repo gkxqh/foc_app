@@ -12,6 +12,7 @@ library;
 
 export 'fy_button.dart';
 export 'fy_colors.dart';
+export 'fy_copy_button.dart';
 export 'fy_form.dart';
 export 'fy_marks.dart';
 export 'fy_motion.dart';

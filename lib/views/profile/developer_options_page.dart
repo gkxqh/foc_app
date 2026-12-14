@@ -3,7 +3,6 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb, kProfileMode;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -120,13 +119,6 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
     ];
   }
 
-  void _copyDiagnostics(BuildContext context) {
-    final lines = _diagnostics(context).map((e) => '${e.$1}: ${e.$2}');
-    Clipboard.setData(ClipboardData(text: lines.join('\n')));
-    HapticFeedback.selectionClick();
-    showFyToast(context, '诊断信息已复制', tone: FyTone.ok);
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
@@ -214,12 +206,14 @@ class _DeveloperOptionsPageState extends State<DeveloperOptionsPage> {
               style: FyType.text(12, color: c.dim, height: 1.4),
             ),
             const SizedBox(height: 14),
-            FyButton(
+            FyCopyButton(
               '复制诊断信息',
-              kind: FyButtonKind.ghost,
+              value: _diagnostics(context)
+                  .map((e) => '${e.$1}: ${e.$2}')
+                  .join('\n'),
+              toast: '诊断信息已复制',
               expand: true,
               icon: Icons.copy_outlined,
-              onPressed: () => _copyDiagnostics(context),
             ),
           ]),
           const SizedBox(height: 14),

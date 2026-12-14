@@ -39,7 +39,7 @@ class FyButton extends StatefulWidget {
   final bool expand;
   final bool busy;
 
-  /// 成功反馈：自增计数器，每次变化触发一次黄色穿过（仅 primary 生效）。
+  /// 成功反馈：自增计数器，每次变化触发一次黄色穿过（danger 不播）。
   /// 调用方在请求成功后 +1；连续成功也能逐次触发。
   final int doneTick;
 
@@ -64,7 +64,8 @@ class _FyButtonState extends State<FyButton>
     if (widget.doneTick == old.doneTick) return;
     // 只在自增时触发；计数回落（如复用 widget）不播。首播要求从 0 起。
     if (widget.doneTick < old.doneTick || widget.doneTick == 0) return;
-    if (widget.kind != FyButtonKind.primary) return;
+    // danger（删除/退出）不播穿过：破坏性操作不该长得像成功。
+    if (widget.kind == FyButtonKind.danger) return;
     final duration = Fy.d(context, Fy.settle);
     if (duration == Duration.zero) return;
     _done.duration = duration;

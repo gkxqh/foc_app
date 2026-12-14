@@ -116,16 +116,12 @@ class _GiveOrderPageState extends State<GiveOrderPage> {
             ),
           ),
           const SizedBox(height: 20),
-          FyButton(
+          FyCopyButton(
             '复制转单码',
-            kind: FyButtonKind.ghost,
+            value: transcode,
+            toast: '转单码已复制到剪贴板',
             expand: true,
             icon: Icons.copy_outlined,
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: transcode));
-              HapticFeedback.selectionClick();
-              showFyToast(context, '转单码已复制到剪贴板', tone: FyTone.ok);
-            },
           ),
         ],
       ),

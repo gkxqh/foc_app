@@ -173,14 +173,11 @@ class _ServicePageState extends State<ServicePage> {
           ),
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: FyButton(
+          child: FyCopyButton(
             '复制内容',
-            kind: FyButtonKind.ghost,
+            value: content,
+            toast: '已复制短信内容',
             expand: true,
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: content));
-              showFyToast(context, '已复制短信内容', tone: FyTone.ok);
-            },
           ),
         ),
         FyButton(

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/constants/overhaul_constants.dart';
@@ -176,14 +175,11 @@ class _DispatchPageState extends State<DispatchPage> {
         Row(
           children: [
             Expanded(
-              child: FyButton(
+              child: FyCopyButton(
                 '复制链接',
-                kind: FyButtonKind.ghost,
+                value: url,
+                toast: '领取链接已复制',
                 expand: true,
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: url));
-                  showFyToast(context, '领取链接已复制', tone: FyTone.ok);
-                },
               ),
             ),
             const SizedBox(width: 10),

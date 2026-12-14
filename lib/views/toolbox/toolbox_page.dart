@@ -197,17 +197,12 @@ class ToolboxPage extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: FyButton(
+                      // 复制后弹层不关：黄条穿过要能看见，用户也可继续访问官网
+                      child: FyCopyButton(
                         '复制官网',
-                        kind: FyButtonKind.ghost,
-                        onPressed: () {
-                          Clipboard.setData(
-                            ClipboardData(text: item.officialUrl),
-                          );
-                          HapticFeedback.selectionClick();
-                          Navigator.pop(sheetContext);
-                          showFyToast(sheetContext, '已复制官网链接', tone: FyTone.ok);
-                        },
+                        value: item.officialUrl,
+                        toast: '已复制官网链接',
+                        expand: true,
                       ),
                     ),
                     if (hasDownload) ...[
