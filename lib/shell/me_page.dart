@@ -111,8 +111,15 @@ class MePage extends StatelessWidget {
                                     theme.setThemeMode(ThemeMode.values[i]);
                                     return;
                                   }
+                                  // findRenderObject 可能返回 null（未布局）：
+                                  // 兜底直接切主题，动画可以不要
                                   final box =
-                                      segContext.findRenderObject as RenderBox;
+                                      segContext.findRenderObject()
+                                          as RenderBox?;
+                                  if (box == null || !box.hasSize) {
+                                    theme.setThemeMode(ThemeMode.values[i]);
+                                    return;
+                                  }
                                   final segment = box.size.width / 3;
                                   final center = box.localToGlobal(
                                     Offset(
