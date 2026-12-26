@@ -9,9 +9,21 @@ import 'announcement_page.dart';
 import 'submit_ticket_page.dart';
 
 /// 报修须知：条款正文滚到底之后才允许勾选同意，随后进入报修表单。
-/// 须知页被 pushReplacement 掉——从表单返回时不再经过这里。
+/// 通过 [openFlow] 打开时，同意后返回 `true` 并由调用方推入表单页，
+/// 保证调用方 `await` 在表单关闭后才结束刷新；直接打开时保留 `pushReplacement` 行为。
 class RepairTermsPage extends StatefulWidget {
-  const RepairTermsPage({super.key});
+  const RepairTermsPage({super.key, this.returnAgreed = false});
+
+  final bool returnAgreed;
+
+  static Future<void> openFlow(BuildContext context) async {
+    final agreed = await pushFyPage<bool>(
+      context,
+      const RepairTermsPage(returnAgreed: true),
+    );
+    if (agreed != true || !context.mounted) return;
+    await pushFyPage<void>(context, const SubmitTicketPage());
+  }
 
   @override
   State<RepairTermsPage> createState() => _RepairTermsPageState();
@@ -59,9 +71,12 @@ class _RepairTermsPageState extends State<RepairTermsPage> {
 
   void _proceedToSubmit() {
     if (!_agreed) return;
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const SubmitTicketPage()),
+    if (widget.returnAgreed) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+      FyPageRoute(builder: (_) => const SubmitTicketPage()),
     );
   }
 

@@ -305,7 +305,10 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               icon: Icons.build_outlined,
               expand: expand,
               onPressed: config.repairFlag
-                  ? () => _open(const RepairTermsPage())
+                  ? () async {
+                      await RepairTermsPage.openFlow(context);
+                      if (mounted) _refreshData();
+                    }
                   : null,
             );
             return Row(

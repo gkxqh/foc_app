@@ -7,7 +7,8 @@ import 'package:provider/provider.dart';
 import '../../fy/fy.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/ticket_provider.dart';
-import '../../services/qr_login_service.dart';
+import '../../services/fy_qr_login_service.dart';
+import '../../services/qr_login_service.dart' show QrLoginCodec;
 import 'give_order_page.dart';
 
 /// 扫码页（技术员「扫码接单」/ 所有用户「扫一扫」共用）
@@ -81,10 +82,15 @@ class _ScanGivePageState extends State<ScanGivePage> {
     }
   }
 
-  /// 登录码：先 scan 取出码设备信息 → 确认弹窗 → confirm/cancel。
-  /// 服务端只在出码方轮询时签发 token，本机不会接触到任何凭据。
+  /// 登录码（统一账号通道，IdP `?route=qr/confirm`）：先 scan 取出码设备信息
+  /// → 确认弹窗 → confirm/cancel。服务端只在出码方轮询时签发 token，
+  /// 本机不会接触到任何凭据；IdP 同时兼容 IdP JWT 与旧版 30 天 token。
   Future<void> _processLoginCode(String sessionId) async {
-    final service = QrLoginService();
+    final auth = context.read<AuthProvider>();
+    final service = FyQrLoginService(
+      tokenProvider: () => auth.authToken,
+      refresher: auth.refreshAccessToken,
+    );
     final requester = await service.scan(sessionId);
     if (!mounted) return;
     if (requester == null) {

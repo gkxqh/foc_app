@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:provider/provider.dart';
 
+import '../fy/fy.dart';
 import '../models/ticket_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/ticket_provider.dart';
@@ -98,11 +99,11 @@ class WidgetLinkService {
 
     switch (uri.path) {
       case '/scan':
-        _openScan(context);
+        await _openScan(context);
       case '/ticket':
         await _openTicket(context, uri.queryParameters['id'] ?? '');
       case '/report':
-        _openReport(context);
+        await _openReport(context);
       case '/home':
       // 仅拉起 App 到默认页，无需额外跳转
       default:
@@ -110,53 +111,53 @@ class WidgetLinkService {
     }
   }
 
-  static void _openReport(BuildContext context) {
+  static Future<bool> _ensureLoggedIn(BuildContext context) async {
     final auth = context.read<AuthProvider>();
+    if (auth.isLoggedIn) return true;
     final navigator = navigatorKey.currentState;
-    if (!auth.isLoggedIn) {
-      navigator?.push(
-        MaterialPageRoute<void>(builder: (_) => const LoginPage()),
-      );
-      return;
-    }
-    // 与首页「我要报修」同一路径：报修须知强制阅读后才进入表单
-    navigator?.push(
-      MaterialPageRoute<void>(builder: (_) => const RepairTermsPage()),
+    if (navigator == null) return false;
+    await navigator.push<void>(
+      FyPageRoute(builder: (_) => const LoginPage()),
     );
+    final freshCtx = navigatorKey.currentContext;
+    if (freshCtx == null || !freshCtx.mounted) return false;
+    return freshCtx.read<AuthProvider>().isLoggedIn;
   }
 
-  static void _openScan(BuildContext context) {
-    final auth = context.read<AuthProvider>();
+  static Future<void> _openReport(BuildContext context) async {
+    if (!await _ensureLoggedIn(context)) return;
+    final freshCtx = navigatorKey.currentContext;
+    if (freshCtx == null || !freshCtx.mounted) return;
+    // 与首页「我要报修」同一路径：报修须知同意后进入表单
+    await RepairTermsPage.openFlow(freshCtx);
+  }
+
+  static Future<void> _openScan(BuildContext context) async {
+    if (!await _ensureLoggedIn(context)) return;
+    final freshCtx = navigatorKey.currentContext;
+    if (freshCtx == null || !freshCtx.mounted) return;
+    final auth = freshCtx.read<AuthProvider>();
     final navigator = navigatorKey.currentState;
-    if (!auth.isLoggedIn) {
-      navigator?.push(
-        MaterialPageRoute<void>(builder: (_) => const LoginPage()),
-      );
-      return;
-    }
     if (!auth.isTechnician) {
-      ScaffoldMessenger.maybeOf(context)
+      ScaffoldMessenger.maybeOf(freshCtx)
           ?.showSnackBar(const SnackBar(content: Text('扫码接单仅对技术员开放')));
       return;
     }
     navigator?.push(
-      MaterialPageRoute<void>(builder: (_) => const ScanGivePage()),
+      FyPageRoute<void>(builder: (_) => const ScanGivePage()),
     );
   }
 
   static Future<void> _openTicket(BuildContext context, String id) async {
+    if (!await _ensureLoggedIn(context)) return;
+    final freshCtx = navigatorKey.currentContext;
+    if (freshCtx == null || !freshCtx.mounted) return;
     // await 之后不得再触碰 context（跨异步间隙），提前捕获 Provider 与导航/提示器
-    final auth = context.read<AuthProvider>();
-    final tickets = context.read<TicketProvider>();
+    final auth = freshCtx.read<AuthProvider>();
+    final tickets = freshCtx.read<TicketProvider>();
     final navigator = navigatorKey.currentState;
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final messenger = ScaffoldMessenger.maybeOf(freshCtx);
 
-    if (!auth.isLoggedIn) {
-      navigator?.push(
-        MaterialPageRoute<void>(builder: (_) => const LoginPage()),
-      );
-      return;
-    }
     if (id.isEmpty) {
       messenger?.showSnackBar(const SnackBar(content: Text('工单信息无效')));
       return;
@@ -174,7 +175,7 @@ class WidgetLinkService {
       return;
     }
     navigator?.push(
-      MaterialPageRoute<void>(
+      FyPageRoute<void>(
         builder: (_) => TicketDetailPage(ticket: resolved),
       ),
     );

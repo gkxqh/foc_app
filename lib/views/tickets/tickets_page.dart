@@ -349,7 +349,7 @@ class _TicketsPageState extends State<TicketsPage> {
   }
 
   Future<void> _openRepair() async {
-    await pushFyPage(context, const RepairTermsPage());
+    await RepairTermsPage.openFlow(context);
     if (mounted) _refreshData();
   }
 

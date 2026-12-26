@@ -191,7 +191,7 @@ class _SubmitTicketPageState extends State<SubmitTicketPage> {
           if (newTicket != null) {
             Navigator.pushReplacement(
               context,
-              MaterialPageRoute(
+              FyPageRoute(
                 builder: (_) => TicketDetailPage(ticket: newTicket),
               ),
             );

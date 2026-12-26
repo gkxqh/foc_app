@@ -204,8 +204,10 @@ class _ActivityPageState extends State<ActivityPage> {
       );
       if (ok && mounted) {
         await pushFyPage(context, const LoginPage());
+        if (!mounted || !context.read<AuthProvider>().isLoggedIn) return;
+      } else {
+        return;
       }
-      return;
     }
     final result = await showFySheet<_SignUpResult>(
       context,
@@ -248,15 +250,17 @@ class _ActivityPageState extends State<ActivityPage> {
         en: 'LUCKY',
         title: '请先登录',
         body: '查看抽奖号码需要先登录账号。',
-        confirmText: '查看抽奖号码',
+        confirmText: '前往登录',
         cancelText: '取消',
       );
       if (ok && mounted) {
         await pushFyPage(context, const LoginPage());
+        if (!mounted || !context.read<AuthProvider>().isLoggedIn) return;
+      } else {
+        return;
       }
-      return;
     }
-    final uid = auth.user?.uid ?? '';
+    final uid = context.read<AuthProvider>().user?.uid ?? '';
     if (uid.isEmpty) {
       if (mounted) {
         showFyToast(context, '用户信息未加载完成，请稍后重试', tone: FyTone.warn);
