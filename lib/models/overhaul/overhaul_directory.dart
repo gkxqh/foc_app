@@ -291,3 +291,42 @@ class OverhaulTechnicianSession {
     );
   }
 }
+
+/// staff.auto_login 的响应：可用站位 + 现场自助上岗开关 + 当前已登记站位（v9 §7.3）。
+class OverhaulStaffLoginResult {
+  final List<String> stations;
+  final bool allowSelfCheckin;
+  final String? station;
+
+  OverhaulStaffLoginResult({
+    this.stations = const [],
+    this.allowSelfCheckin = false,
+    this.station,
+  });
+
+  factory OverhaulStaffLoginResult.fromJson(Map<String, dynamic> json) {
+    final raw = json['stations'] ?? json['available_stations'];
+    final stations = <String>[];
+    if (raw is List) {
+      for (final item in raw) {
+        final s = item?.toString() ?? '';
+        if (s.isNotEmpty) stations.add(s);
+      }
+    } else if (raw is String && raw.isNotEmpty) {
+      for (final s in raw.split(',')) {
+        final trimmed = s.trim();
+        if (trimmed.isNotEmpty) stations.add(trimmed);
+      }
+    }
+    final flag = json['allow_self_checkin'] ?? json['allowSelfCheckin'];
+    final rawStation = json['station']?.toString().trim();
+    return OverhaulStaffLoginResult(
+      stations: stations,
+      allowSelfCheckin: flag == true ||
+          flag == 1 ||
+          flag?.toString() == '1' ||
+          flag?.toString() == 'true',
+      station: (rawStation == null || rawStation.isEmpty) ? null : rawStation,
+    );
+  }
+}

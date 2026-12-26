@@ -24,6 +24,8 @@ class _TechScanClaimPageState extends State<TechScanClaimPage> {
   bool _submitting = false;
   bool _handled = false;
   String? _error;
+  String? _lastInvalidRaw;
+  DateTime? _lastInvalidAt;
 
   @override
   void dispose() {
@@ -37,6 +39,9 @@ class _TechScanClaimPageState extends State<TechScanClaimPage> {
     final token = OverhaulConstants.extractClaimToken(raw);
     if (token == null) {
       setState(() {
+        _lastInvalidRaw = raw;
+        _lastInvalidAt = DateTime.now();
+        _handled = false;
         _error = '这不是领取二维码，请对准 6 号位出示的二维码，或在下方粘贴领取码。';
       });
       return;
@@ -90,6 +95,12 @@ class _TechScanClaimPageState extends State<TechScanClaimPage> {
                     final code = capture.barcodes.firstOrNull;
                     final raw = code?.rawValue;
                     if (raw != null && raw.isNotEmpty) {
+                      if (_lastInvalidRaw == raw &&
+                          _lastInvalidAt != null &&
+                          DateTime.now().difference(_lastInvalidAt!) <
+                              const Duration(seconds: 2)) {
+                        return;
+                      }
                       _handled = true;
                       _claim(raw);
                     }

@@ -17,7 +17,7 @@ import '../widgets/overhaul_status_pill.dart';
 import '../widgets/signature_pad.dart';
 import 'admin_manage_tabs.dart';
 
-/// 大修管理后台：订单 / 统计 / 活动 / 值班码 / 技术员 五个区块。
+/// 大修管理后台：订单 / 统计 / 活动 / 技术员 四个区块。
 class AdminPage extends StatefulWidget {
   const AdminPage({super.key});
 
@@ -27,7 +27,7 @@ class AdminPage extends StatefulWidget {
 
 class _AdminPageState extends State<AdminPage> {
   int _tabIndex = 0;
-  static const _tabLabels = ['订单', '统计', '活动', '值班码', '技术员'];
+  static const _tabLabels = ['订单', '统计', '活动', '技术员'];
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +37,6 @@ class _AdminPageState extends State<AdminPage> {
       0 => const _AdminOrdersTab(),
       1 => const AdminStatsTab(),
       2 => const AdminActivitiesTab(),
-      3 => const AdminShiftCodesTab(),
       _ => const AdminTechniciansTab(),
     };
 

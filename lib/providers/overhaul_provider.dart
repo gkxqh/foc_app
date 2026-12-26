@@ -15,6 +15,7 @@ class OverhaulProvider extends ChangeNotifier {
   final OverhaulApiService _api = OverhaulApiService();
 
   OverhaulAuthState? _auth;
+  String? _checkedInStation;
   bool _restored = false;
   bool _restoring = false;
 
@@ -42,16 +43,14 @@ class OverhaulProvider extends ChangeNotifier {
   OverhaulAuthState? get auth => _auth;
   bool get restored => _restored;
 
-  // 「已保存的登录状态」(设置页登录管理展示)
-  bool get dutySaved => _api.dutySaved;
-  bool get adminSaved => _api.adminSaved;
-  String? get adminSavedUsername => _api.adminSavedUsername;
-
   OverhaulStaff? get staff => _auth?.staff;
   OverhaulTechnicianSession? get technician => _auth?.technician;
   bool get isTechnicianLoggedIn => technician != null;
   bool get isStaffLoggedIn => staff != null;
   bool get isAdmin => staff?.role == 'admin';
+  String? get checkedInStation => _checkedInStation;
+  bool get hasDutyStationCheckedIn =>
+      isAdmin || (_checkedInStation != null && _checkedInStation!.isNotEmpty);
 
   String? get currentActivityName => _currentActivityName;
   bool? get hasCurrentActivity => _hasCurrentActivity;
@@ -206,16 +205,17 @@ class OverhaulProvider extends ChangeNotifier {
     return res;
   }
 
-  /// 主 App 登出或切换账号时由 AuthProvider 调用：技术员位随飞扬账号结束。
-  /// 清空缓存的维修单并停掉轮询，避免下一个登录的人看到或操作上一个人的工单；
-  /// 值班/管理员会话与账号无关，保持不动
+  /// 主 App 登出或切换账号时由 AuthProvider 调用：无条件清空两套会话、cookie
+  /// 与本地持久化凭据，避免共用值班平板切号后继承上一位值班/管理员的权限。
+  /// 内存态在任何 await 之前清空，不依赖网络或存储结果。
   Future<void> onMainAccountChanged() async {
     _techOrders = const [];
     _techPool = const [];
+    _checkedInStation = null;
     stopTechPolling();
-    await _api.detachTechnicianSession();
-    _auth = _api.authState ?? OverhaulAuthState();
+    _auth = OverhaulAuthState();
     notifyListeners();
+    await _api.clearSessionsForAccountChange();
   }
 
   Future<void> technicianLogout() async {
@@ -320,55 +320,32 @@ class OverhaulProvider extends ChangeNotifier {
 
   // ===== staff 会话 =====
 
-  Future<ApiResponse<dynamic>> staffShiftLogin(
-    String code, {
-    bool persist = true,
+  Future<ApiResponse<OverhaulStaffLoginResult>> staffAutoLogin({
+    String? station,
   }) async {
-    final res = await _api.staffShiftLogin(code, persist: persist);
-    if (res.success) await syncAuthAndActivity();
-    return res;
-  }
-
-  Future<ApiResponse<dynamic>> staffAdminLogin(
-    String username,
-    String password, {
-    bool persist = true,
-  }) async {
-    final res = await _api.staffAdminLogin(username, password, persist: persist);
-    if (res.success) await syncAuthAndActivity();
+    final res = await _api.staffAutoLogin(station: station);
+    if (res.success) {
+      final returned = res.data?.station;
+      if (returned != null && returned.isNotEmpty) {
+        _checkedInStation = returned;
+      } else if (station != null && station.isNotEmpty) {
+        _checkedInStation = station;
+      } else {
+        _checkedInStation = null;
+      }
+      await syncAuthAndActivity();
+    }
     return res;
   }
 
   Future<ApiResponse<dynamic>> staffLogout() async {
     final res = await _api.staffLogout();
     if (res.success) {
+      _checkedInStation = null;
       await refreshAuth();
       await probeCurrentActivity();
     }
     return res;
-  }
-
-  // ===== 登录状态管理（设置页入口） =====
-
-  /// 删除值班码保存状态；若当前正是值班会话（非管理员）则一并退出
-  Future<void> clearDutyLoginState() async {
-    await _api.clearShiftCodeSave();
-    final role = staff?.role;
-    if (role != null && role != 'admin') {
-      await staffLogout();
-    } else {
-      notifyListeners();
-    }
-  }
-
-  /// 删除管理员保存状态；若当前正是管理员会话则一并退出
-  Future<void> clearAdminLoginState() async {
-    await _api.clearAdminSave();
-    if (isAdmin) {
-      await staffLogout();
-    } else {
-      notifyListeners();
-    }
   }
 
   @override

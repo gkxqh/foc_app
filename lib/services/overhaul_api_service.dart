@@ -16,13 +16,15 @@ import 'overhaul_web_credentials_stub.dart'
     as web_credentials;
 
 /// 会话种类：决定 401 静默重登时使用哪套凭据
+/// （v2.1.0 起 staff 不再静默重放，仅 technician 保留自动续绑）
 enum OverhaulSessionKind { none, technician, staff }
 
 /// 飞扬大修系统 API 服务。
 /// 独立于主 ApiClient（不同站点、PHP session cookie 鉴权）：
-/// - 会话凭据（技术员账号口令 / 值班码 / 管理员账密）本地持久化；
-/// - 请求遇 401 时按会话种类静默重登一次再重试；
-/// - cookie 仅存内存（移动端进程生命周期足够一次现场活动，重登兜底失效）。
+/// - 技术员位凭主 App token 自动绑定；staff 位凭主 App token 一键 auto_login；
+///   不再本地保存值班码 / 管理员账密；
+/// - 请求遇 401 时仅技术员位静默重登一次再重试；
+/// - cookie 仅存内存（移动端进程生命周期足够一次现场活动）；主 App 切号时无条件清空。
 class OverhaulApiService {
   static final OverhaulApiService _instance = OverhaulApiService._internal();
   factory OverhaulApiService() => _instance;
@@ -47,84 +49,29 @@ class OverhaulApiService {
   String? _cookie;
   OverhaulAuthState? _auth;
 
-  // 主 App 登出或切换账号后置位：技术员会话绑定的是飞扬账号，此后 auth.me 带回的
-  // 旧技术员一律忽略（值班/管理员会话与账号无关，不受影响），直到凭新账号重新绑定成功
+  // 主 App 登出或切换账号后置位：此后 auth.me 带回的旧技术员一律忽略，
+  // 直到凭新账号重新绑定成功；同时 staff 会话与 cookie 一并清空（防共用平板串台）
   bool _techSessionDetached = false;
 
-  // ===== 本地凭据 =====
-  String? _dutyCode;
-  String? _adminUsername;
-  String? _adminPassword;
-  String _lastStaffAuth = 'shift'; // shift / admin
-  // 「保存登录状态」复选框的落地结果：false = 仅本次会话有效，重启后需重登
-  bool _dutyPersisted = false;
-  bool _adminPersisted = false;
-
-  bool get hasStaffCredentials =>
-      _lastStaffAuth == 'admin'
-          ? (_adminUsername ?? '').isNotEmpty && (_adminPassword ?? '').isNotEmpty
-          : (_dutyCode ?? '').isNotEmpty;
-
-  /// 是否持有值班/管理员凭据（供首页卡片智能显隐）
-  bool get hasAnyCredentials => hasStaffCredentials;
-
-  // 「已保存的登录状态」（持久化凭据），供设置页登录管理展示
-  bool get dutySaved => _dutyPersisted;
-  bool get adminSaved => _adminPersisted;
-  String? get adminSavedUsername => _adminPersisted ? _adminUsername : null;
+  // v2.1.0 起不再保存值班码 / 管理员账密，仅保留历史遗留键的清理名单
+  static const _legacyStaffKeys = [
+    'overhaul_duty_code',
+    'overhaul_admin_username',
+    'overhaul_admin_password',
+    'overhaul_last_staff_auth',
+  ];
 
   OverhaulAuthState? get authState => _auth;
 
-  /// 启动时恢复凭据并静默重登
+  /// 启动时恢复状态并静默重登；顺带清除旧版本遗留的值班码/账密存档
   Future<void> restoreSession() async {
     final prefs = await SharedPreferences.getInstance();
     _techSessionDetached = prefs.getBool(_kTechDetached) ?? false;
-    _dutyCode = prefs.getString('overhaul_duty_code');
-    _adminUsername = prefs.getString('overhaul_admin_username');
-    _adminPassword = prefs.getString('overhaul_admin_password');
-    _lastStaffAuth = prefs.getString('overhaul_last_staff_auth') ?? 'shift';
-    _dutyPersisted = (_dutyCode ?? '').isNotEmpty;
-    _adminPersisted =
-        (_adminUsername ?? '').isNotEmpty && (_adminPassword ?? '').isNotEmpty;
+    await _removeLegacyStaffKeys(prefs);
     await refreshAuth(silent: true);
     // 技术员自动绑定:cookie 会话失效时凭主 App token 静默续绑
     if (_auth?.technician == null) {
       await autoBindTechnician();
-    }
-  }
-
-  Future<void> saveDutyCode(String code, {bool persist = true}) async {
-    _dutyCode = code;
-    _lastStaffAuth = 'shift';
-    final prefs = await SharedPreferences.getInstance();
-    if (persist) {
-      await prefs.setString('overhaul_duty_code', code);
-      await prefs.setString('overhaul_last_staff_auth', 'shift');
-      _dutyPersisted = true;
-    } else {
-      await prefs.remove('overhaul_duty_code');
-      _dutyPersisted = false;
-    }
-  }
-
-  Future<void> saveAdminCredentials(
-    String username,
-    String password, {
-    bool persist = true,
-  }) async {
-    _adminUsername = username;
-    _adminPassword = password;
-    _lastStaffAuth = 'admin';
-    final prefs = await SharedPreferences.getInstance();
-    if (persist) {
-      await prefs.setString('overhaul_admin_username', username);
-      await prefs.setString('overhaul_admin_password', password);
-      await prefs.setString('overhaul_last_staff_auth', 'admin');
-      _adminPersisted = true;
-    } else {
-      await prefs.remove('overhaul_admin_username');
-      await prefs.remove('overhaul_admin_password');
-      _adminPersisted = false;
     }
   }
 
@@ -135,32 +82,30 @@ class OverhaulApiService {
     await prefs.remove('overhaul_tech_password');
   }
 
-  /// 仅清除保存的值班码（不动管理员凭据与当前 staff 会话）
-  Future<void> clearShiftCodeSave() async {
-    _dutyCode = null;
-    _dutyPersisted = false;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('overhaul_duty_code');
+  Future<void> _removeLegacyStaffKeys(SharedPreferences prefs) async {
+    for (final key in _legacyStaffKeys) {
+      await prefs.remove(key);
+    }
   }
 
-  /// 仅清除保存的管理员凭据（不动值班码与当前 staff 会话）
-  Future<void> clearAdminSave() async {
-    _adminUsername = null;
-    _adminPassword = null;
-    _adminPersisted = false;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('overhaul_admin_username');
-    await prefs.remove('overhaul_admin_password');
-  }
-
+  /// 清除 staff 会话与全部历史遗留凭据（不含技术员会话）
   Future<void> clearStaffSession() async {
-    _dutyCode = null;
-    _adminUsername = null;
-    _adminPassword = null;
+    _cookie = null;
+    _auth = OverhaulAuthState(technician: _auth?.technician);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('overhaul_duty_code');
-    await prefs.remove('overhaul_admin_username');
-    await prefs.remove('overhaul_admin_password');
+    await _removeLegacyStaffKeys(prefs);
+  }
+
+  /// 主 App 登出或切号：无条件、先内存后本地地清空两套会话与 cookie。
+  /// 不依赖任何网络请求结果，避免共用值班平板切号后继承上一位管理员权限。
+  Future<void> clearSessionsForAccountChange() async {
+    _techSessionDetached = true;
+    _cookie = null;
+    _auth = OverhaulAuthState();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kTechDetached, true);
+    await _removeLegacyStaffKeys(prefs);
+    await clearTechSession();
   }
 
   // ===== 底层请求 =====
@@ -253,14 +198,8 @@ class OverhaulApiService {
         final bindRes = await autoBindTechnician();
         return bindRes.success;
       case OverhaulSessionKind.staff:
-        if (!hasStaffCredentials) return false;
-        final ApiResponse<dynamic> res;
-        if (_lastStaffAuth == 'admin') {
-          res = await staffAdminLogin(_adminUsername!, _adminPassword!);
-        } else {
-          res = await staffShiftLogin(_dutyCode!);
-        }
-        return res.success;
+        // v2.1.0：staff 会话不再静默重放账密/值班码，失效即提示一键重登
+        return false;
       case OverhaulSessionKind.none:
         return false;
     }
@@ -356,18 +295,16 @@ class OverhaulApiService {
     );
   }
 
-  /// 主 App 登出或切换账号时调用：让当前技术员会话立即失效（见 [_techSessionDetached]）。
+  static const _kTechDetached = 'overhaul_tech_detached';
+
+  /// 仅让技术员会话失效（技术员退出用；主 App 切号走 [clearSessionsForAccountChange]）。
   /// 标记落本地存储：Web 端会话 cookie 存在浏览器里，刷新页面后仍在，标记不能只放内存
   Future<void> detachTechnicianSession() async {
     _techSessionDetached = true;
     _auth = OverhaulAuthState(staff: _auth?.staff, technician: null);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_kTechDetached, true);
-    } catch (_) {}
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kTechDetached, true);
   }
-
-  static const _kTechDetached = 'overhaul_tech_detached';
 
   /// 主 App 登录 token(shared_preferences 与主 ApiClient 同键 'access_token')
   Future<String?> readAppToken() async {
@@ -419,32 +356,33 @@ class OverhaulApiService {
     return ApiResponse<dynamic>(success: true, statusCode: 200);
   }
 
-  Future<ApiResponse<dynamic>> staffShiftLogin(
-    String code, {
-    bool persist = true,
+  /// 凭主 App 登录态一键建立大修 staff 会话（v2.1.0 / v9 §7.3）。
+  /// 不传 [station] 时由服务端返回可用站位与自助上岗开关；
+  /// 选中站位后带 [station] 再调一次完成在岗登记（与后端 staff.auto_login 契约对齐）。
+  Future<ApiResponse<OverhaulStaffLoginResult>> staffAutoLogin({
+    String? station,
   }) async {
-    final res = await post<dynamic>('staff.shift_login', {'code': code});
+    final appToken = await readAppToken();
+    if (appToken == null) {
+      return ApiResponse<OverhaulStaffLoginResult>(
+        success: false,
+        statusCode: 401,
+        message: '请先登录云上飞扬账号',
+      );
+    }
+    final payload = <String, dynamic>{'token': appToken};
+    if (station != null && station.isNotEmpty) payload['station'] = station;
+    final res = await post<Map<String, dynamic>>('staff.auto_login', payload);
     if (res.success) {
-      await saveDutyCode(code, persist: persist);
+      await clearStaffSession();
       await refreshAuth(silent: true);
     }
-    return res;
-  }
-
-  Future<ApiResponse<dynamic>> staffAdminLogin(
-    String username,
-    String password, {
-    bool persist = true,
-  }) async {
-    final res = await post<dynamic>(
-      'staff.login',
-      {'username': username, 'password': password},
+    return ApiResponse<OverhaulStaffLoginResult>(
+      success: res.success,
+      statusCode: res.statusCode,
+      message: res.message,
+      data: OverhaulStaffLoginResult.fromJson(res.data ?? const {}),
     );
-    if (res.success) {
-      await saveAdminCredentials(username, password, persist: persist);
-      await refreshAuth(silent: true);
-    }
-    return res;
   }
 
   Future<ApiResponse<dynamic>> staffLogout() {
@@ -930,7 +868,7 @@ class OverhaulApiService {
     return '$trimmed.jpg';
   }
 
-  // ===== 技术员管理 / 值班码 / 活动 / 工作台 =====
+  // ===== 技术员管理 / 活动 / 工作台 =====
 
   Future<ApiResponse<List<OverhaulTechnician>>> techniciansList() async {
     final res = await get<Map<String, dynamic>>(
@@ -982,46 +920,6 @@ class OverhaulApiService {
     return post<Map<String, dynamic>>(
       'technicians.import_fy_users',
       {},
-      kind: OverhaulSessionKind.staff,
-    );
-  }
-
-  Future<ApiResponse<List<OverhaulShiftCode>>> shiftCodesList() async {
-    final res = await get<Map<String, dynamic>>(
-      'shift_codes.list',
-      kind: OverhaulSessionKind.staff,
-    );
-    if (res.success && res.data != null) {
-      final list = (res.data!['shift_codes'] as List?)
-              ?.whereType<Map>()
-              .map((e) => OverhaulShiftCode.fromJson(e.cast<String, dynamic>()))
-              .toList() ??
-          const [];
-      return ApiResponse<List<OverhaulShiftCode>>(
-        success: true,
-        statusCode: res.statusCode,
-        data: list,
-      );
-    }
-    return ApiResponse<List<OverhaulShiftCode>>(
-      success: false,
-      statusCode: res.statusCode,
-      message: res.message,
-    );
-  }
-
-  Future<ApiResponse<dynamic>> shiftCodeCreate(Map<String, dynamic> payload) {
-    return post<dynamic>(
-      'shift_codes.create',
-      payload,
-      kind: OverhaulSessionKind.staff,
-    );
-  }
-
-  Future<ApiResponse<dynamic>> shiftCodeDisable(int id) {
-    return post<dynamic>(
-      'shift_codes.disable',
-      {'id': id.toString()},
       kind: OverhaulSessionKind.staff,
     );
   }

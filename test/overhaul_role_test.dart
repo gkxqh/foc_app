@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:foc_app/models/overhaul/overhaul_directory.dart';
 import 'package:foc_app/providers/overhaul_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -47,6 +48,34 @@ void main() {
       expect(provider.defaultRole, isNull);
       expect(prefs.getString('overhaul_default_role'), isNull);
       expect(prefs.getString('overhaul_role_activity'), isNull);
+    });
+  });
+
+  group('OverhaulStaffLoginResult.station 解析', () {
+    test('有值时保留 trim 后的站位', () {
+      final res = OverhaulStaffLoginResult.fromJson({
+        'stations': ['intake', 'dispatch'],
+        'allow_self_checkin': true,
+        'station': ' intake ',
+      });
+      expect(res.station, 'intake');
+      expect(res.stations, ['intake', 'dispatch']);
+      expect(res.allowSelfCheckin, isTrue);
+    });
+
+    test('空串或仅空白时归一为 null', () {
+      expect(
+        OverhaulStaffLoginResult.fromJson({'station': ''}).station,
+        isNull,
+      );
+      expect(
+        OverhaulStaffLoginResult.fromJson({'station': '   '}).station,
+        isNull,
+      );
+    });
+
+    test('缺失字段时为 null', () {
+      expect(OverhaulStaffLoginResult.fromJson({}).station, isNull);
     });
   });
 }

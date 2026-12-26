@@ -68,7 +68,7 @@ class _DutyWorkbenchPageState extends State<DutyWorkbenchPage> {
       DutyTab.dashboard => null,
     };
     if (page == null) return;
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    await pushFyPage<void>(context, page);
     if (mounted) _load();
   }
 

@@ -43,8 +43,14 @@ class _TechWorkbenchPageState extends State<TechWorkbenchPage> {
     await context.read<OverhaulProvider>().loadTechOrders(force: true);
   }
 
-  void _openOrder(OverhaulOrder order) {
-    pushFyPage(context, TechOrderDetailPage(order: order));
+  Future<void> _openOrder(OverhaulOrder order) async {
+    final changed = await pushFyPage<bool>(
+      context,
+      TechOrderDetailPage(order: order),
+    );
+    if (changed == true && mounted) {
+      await _refresh();
+    }
   }
 
   @override

@@ -7,9 +7,8 @@ import '../../fy/fy.dart';
 import '../../mascot/mascot.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/overhaul_provider.dart';
-import 'admin/admin_login_page.dart';
 import 'admin/admin_page.dart';
-import 'duty/duty_login_page.dart';
+import 'duty/station_select_page.dart';
 import 'duty/workbench_page.dart';
 import '../auth/login_page.dart';
 import 'tech/tech_workbench_page.dart';
@@ -49,6 +48,58 @@ Future<void> enterOverhaulTechWorkbench(BuildContext context) async {
   await bindAndEnter();
 }
 
+/// 现场值班 / 管理后台统一入口（v2.1.0）：凭主 App 登录态一键走 staff.auto_login。
+/// 旧值班码页与管理员账密页已移除；服务端返回可用站位与自助上岗开关。
+Future<void> enterOverhaulStaff(
+  BuildContext context, {
+  required bool forAdmin,
+}) async {
+  final overhaul = context.read<OverhaulProvider>();
+  final auth = context.read<AuthProvider>();
+  if (auth.user == null) {
+    await pushFyPage(context, const LoginPage());
+    if (!context.mounted) return;
+    if (context.read<AuthProvider>().user == null) return;
+  }
+
+  final res = await overhaul.staffAutoLogin();
+  if (!context.mounted) return;
+  if (!res.success) {
+    showFyToast(
+      context,
+      res.message ?? '一键登录失败，请稍后重试',
+      tone: FyTone.danger,
+    );
+    return;
+  }
+  if (forAdmin) {
+    if (overhaul.isAdmin) {
+      pushFyPage(context, const AdminPage());
+    } else {
+      showFyToast(context, '当前账号无大修管理权限', tone: FyTone.warn);
+    }
+    return;
+  }
+  await overhaul.setDefaultRole('duty');
+  if (!context.mounted) return;
+  if (overhaul.isAdmin) {
+    pushFyPage(context, const DutyWorkbenchPage());
+    return;
+  }
+  final info = res.data;
+  if (info != null && (info.station == null || info.station!.isEmpty)) {
+    pushFyPage(
+      context,
+      StationSelectPage(
+        stations: info.stations,
+        allowSelfCheckin: info.allowSelfCheckin,
+      ),
+    );
+    return;
+  }
+  pushFyPage(context, const DutyWorkbenchPage());
+}
+
 /// 大修主页（身份选择页）：
 /// 当前活动横幅 → 身份入口（技术员 / 现场值班，大切角面板）→ 管理后台。
 /// 选择身份后持久化记忆并绑定活动；冷启动后首次进入大修 Tab 自动进入
@@ -61,13 +112,52 @@ class OverhaulHomePage extends StatefulWidget {
 }
 
 class _OverhaulHomePageState extends State<OverhaulHomePage> {
+  bool _resolving = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(_autoEnterOverhaul());
+      unawaited(_initialize());
     });
+  }
+
+  /// 点击「大修」统一收口：未登录先弹主 App 登录，登录后识别身份并按身份显示入口。
+  Future<void> _initialize() async {
+    final overhaul = context.read<OverhaulProvider>();
+    if (!overhaul.restored) await overhaul.restoreSession();
+    if (!mounted) return;
+
+    if (context.read<AuthProvider>().user == null) {
+      await pushFyPage(context, const LoginPage());
+      if (!mounted) return;
+      if (context.read<AuthProvider>().user == null) return; // 用户未完成登录
+      await overhaul.syncAuthAndActivity();
+      if (!mounted) return;
+    }
+
+    await _resolveIdentity();
+    if (!mounted) return;
+    await _autoEnterOverhaul();
+  }
+
+  /// 识别技术员 / 管理员身份：各自走一键登录判定，非该身份或后端未就绪时静默跳过，
+  /// 不影响所有已登录用户都可见的「我是现场值班」入口。
+  Future<void> _resolveIdentity() async {
+    final overhaul = context.read<OverhaulProvider>();
+    setState(() => _resolving = true);
+    try {
+      if (overhaul.technician == null) {
+        final res = await overhaul.technicianAutoLogin();
+        if (res.statusCode == 403) await overhaul.resetDefaultRole();
+      }
+      if (overhaul.staff == null) {
+        await overhaul.staffAutoLogin();
+      }
+    } finally {
+      if (mounted) setState(() => _resolving = false);
+    }
   }
 
   @override
@@ -75,9 +165,35 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
     final overhaul = context.watch<OverhaulProvider>();
     final tech = overhaul.technician;
     final staff = overhaul.staff;
-    // 技术员身份依赖主 App 登录(自动绑定);主 App 未登录时不显示徽章,
-    // 点击将引导弹主 App 登录页。值班/管理员会话独立,不受影响。
-    final appLoggedIn = context.watch<AuthProvider>().user != null;
+    final isAdmin = staff?.role == 'admin';
+
+    // 入口按身份收口：
+    // 技术员 → 技术员 + 现场值班；干事 → 仅现场值班；
+    // 管理员 → 管理后台 + 现场值班；兼有则全部显示。
+    final entries = <Widget>[
+      if (tech != null) ...[
+        _RoleEntry(
+          icon: Icons.engineering_outlined,
+          title: '我是技术员',
+          busy: overhaul.techBinding,
+          onTap: () => enterOverhaulTechWorkbench(context),
+        ),
+        const SizedBox(height: 12),
+      ],
+      _RoleEntry(
+        icon: Icons.military_tech_outlined,
+        title: '我是现场值班',
+        onTap: _enterDuty,
+      ),
+      if (isAdmin) ...[
+        const SizedBox(height: 12),
+        _RoleEntry(
+          icon: Icons.admin_panel_settings_outlined,
+          title: '管理后台',
+          onTap: () => enterOverhaulStaff(context, forAdmin: true),
+        ),
+      ],
+    ];
 
     return FyPage(
       en: 'OVERHAUL',
@@ -94,34 +210,11 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
             cn: '选择你的身份',
             first: true,
             children: [
-              _RoleEntry(
-                icon: Icons.engineering_outlined,
-                title: '我是技术员',
-                badgeText: tech != null && appLoggedIn
-                    ? '已登录：${tech.displayName}'
-                    : null,
-                busy: overhaul.techBinding,
-                onTap: () => enterOverhaulTechWorkbench(context),
-              ),
-              const SizedBox(height: 12),
-              _RoleEntry(
-                icon: Icons.military_tech_outlined,
-                title: '我是现场值班',
-                badgeText: staff != null ? '已登录' : null,
-                onTap: _enterDuty,
-              ),
-              const SizedBox(height: 12),
-              _RoleEntry(
-                icon: Icons.admin_panel_settings_outlined,
-                title: '管理后台',
-                badgeText: staff?.role == 'admin' ? '已登录' : null,
-                onTap: () => _navigate(
-                  context,
-                  staff?.role == 'admin'
-                      ? const AdminPage()
-                      : const AdminLoginPage(),
-                ),
-              ),
+              if (_resolving) ...[
+                const FyProgress(),
+                const SizedBox(height: 12),
+              ],
+              ...entries,
             ],
           ),
           const SizedBox(height: 28),
@@ -148,13 +241,14 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
       case OverhaulAutoEnter.tech:
         _navigate(context, const TechWorkbenchPage());
       case OverhaulAutoEnter.duty:
-        _navigate(context, const DutyWorkbenchPage());
+        await _enterDuty();
       case OverhaulAutoEnter.dutyExpired:
-        showFyToast(context, '值班登录已失效，请重新选择身份或登录值班码', tone: FyTone.warn);
+        showFyToast(context, '值班登录已失效，请重新选择身份一键上岗', tone: FyTone.warn);
       case OverhaulAutoEnter.needTechBind:
         if (context.read<AuthProvider>().user == null) {
-          showFyToast(context, '请先登录云上飞扬账号，技术员身份将自动绑定', tone: FyTone.accent);
-          return;
+          await pushFyPage(context, const LoginPage());
+          if (!mounted) return;
+          if (context.read<AuthProvider>().user == null) return;
         }
         final res = await overhaul.technicianAutoLogin();
         if (!mounted) return;
@@ -180,16 +274,14 @@ class _OverhaulHomePageState extends State<OverhaulHomePage> {
     pushFyPage(context, page);
   }
 
-  /// 现场值班：点击即记忆身份；staff 会话有效直接进，否则进值班码登录页
+  /// 现场值班：admin 或已完成站位上岗直接进工作台，否则走 staff.auto_login 校验站位
   Future<void> _enterDuty() async {
     final overhaul = context.read<OverhaulProvider>();
-    await overhaul.setDefaultRole('duty');
-    if (!mounted) return;
-    if (overhaul.isStaffLoggedIn) {
+    if (overhaul.isStaffLoggedIn && overhaul.hasDutyStationCheckedIn) {
       _navigate(context, const DutyWorkbenchPage());
       return;
     }
-    _navigate(context, const DutyLoginPage());
+    await enterOverhaulStaff(context, forAdmin: false);
   }
 }
 
@@ -257,13 +349,11 @@ class _RoleEntry extends StatefulWidget {
     required this.icon,
     required this.title,
     required this.onTap,
-    this.badgeText,
     this.busy = false,
   });
 
   final IconData icon;
   final String title;
-  final String? badgeText;
   final VoidCallback onTap;
   final bool busy;
 
@@ -279,7 +369,6 @@ class _RoleEntryState extends State<_RoleEntry> {
   @override
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
-    final badge = widget.badgeText;
     return Semantics(
       button: true,
       enabled: _enabled,
@@ -336,8 +425,6 @@ class _RoleEntryState extends State<_RoleEntry> {
                                 ),
                               ),
                             ),
-                            if (badge != null)
-                              FyTag(badge, tone: FyTone.accent),
                           ],
                         ),
                         if (widget.busy) ...[
