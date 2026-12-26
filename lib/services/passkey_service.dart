@@ -33,22 +33,32 @@ class PasskeyService {
 
   PasskeyAuthenticator get _auth => authenticatorOverride ?? _authenticator;
 
-  /// 仅 Android 原生端启用；web/iOS/桌面继续走浏览器 OIDC 通道。
-  /// （iOS 待 assetlinks 的 AASA 侧配套后另行接入）
-  bool get isSupportedOnDevice => !kIsWeb && Platform.isAndroid;
+  /// Web 端（浏览器 WebAuthn，经 `web/passkeys_bridge.js` 桥接）与 Android
+  /// 原生端（Credential Manager）启用；iOS/桌面原生继续走浏览器 OIDC 通道
+  /// （iOS 待 assetlinks 的 AASA 侧配套后另行接入）。
+  bool get isSupportedOnDevice => kIsWeb || (!kIsWeb && Platform.isAndroid);
 
-  /// 设备侧可用性（凭据提供方 + 生物识别就绪）。
-  /// 不可用时调用方回退浏览器登录并提示原因。
+  /// 设备/浏览器侧可用性（凭据提供方 + 用户验证就绪）。
+  /// 不可用时调用方回退其他登录方式并提示原因。
   Future<bool> isAvailable() async {
     if (!isSupportedOnDevice) return false;
     try {
       final av = await PasskeysPlatform.instance.getAvailability();
-      return av is AvailabilityTypeAndroid &&
-          av.hasPasskeySupport &&
-          (av.isUserVerifyingPlatformAuthenticatorAvailable ?? true);
+      return isAvailabilityUsable(av, web: kIsWeb);
     } catch (_) {
       return false;
     }
+  }
+
+  /// 可用性判定：Web 端浏览器支持 WebAuthn 即显示（无平台验证器时仍可
+  /// 跨设备/Hybrid 认证）；Android 端要求提供方支持且用户验证就绪。
+  static bool isAvailabilityUsable(AvailabilityType av, {required bool web}) {
+    if (web) {
+      return av is AvailabilityTypeWeb && av.hasPasskeySupport;
+    }
+    return av is AvailabilityTypeAndroid &&
+        av.hasPasskeySupport &&
+        (av.isUserVerifyingPlatformAuthenticatorAvailable ?? true);
   }
 
   /// 在当前登录账号名下注册一把新通行密钥。成功返回 passkey_id。

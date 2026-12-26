@@ -51,7 +51,7 @@ class FyButton extends StatefulWidget {
 }
 
 class _FyButtonState extends State<FyButton>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _wipe = AnimationController(vsync: this);
   late final AnimationController _done = AnimationController(vsync: this);
   bool _pressed = false;

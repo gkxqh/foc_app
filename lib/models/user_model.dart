@@ -2,6 +2,7 @@ class UserModel {
   final String uid;
   final String id;
   final String role; // 'user', 'technician', 'admin'
+  final bool isAdminFlag;
   final String email;
   final String phone;
   final String campus;
@@ -18,6 +19,7 @@ class UserModel {
     this.uid = '',
     this.id = '',
     this.role = 'user',
+    this.isAdminFlag = false,
     this.email = '',
     this.phone = '',
     this.campus = '',
@@ -32,13 +34,14 @@ class UserModel {
   });
 
   bool get isTechnician => role == 'technician';
-  bool get isAdmin => role == 'admin';
+  bool get isAdmin => role == 'admin' || isAdminFlag;
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
       uid: json['uid']?.toString() ?? json['id']?.toString() ?? '',
       id: json['id']?.toString() ?? json['uid']?.toString() ?? '',
       role: json['role']?.toString() ?? 'user',
+      isAdminFlag: json['is_admin'] == true,
       email: json['email']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
       campus: json['campus']?.toString() ?? '',
@@ -63,6 +66,7 @@ class UserModel {
       'uid': uid,
       'id': id,
       'role': role,
+      'is_admin': isAdminFlag,
       'email': email,
       'phone': phone,
       'campus': campus,
@@ -93,6 +97,7 @@ class UserModel {
     String? uid,
     String? id,
     String? role,
+    bool? isAdminFlag,
     String? email,
     String? phone,
     String? campus,
@@ -109,6 +114,7 @@ class UserModel {
       uid: uid ?? this.uid,
       id: id ?? this.id,
       role: role ?? this.role,
+      isAdminFlag: isAdminFlag ?? this.isAdminFlag,
       email: email ?? this.email,
       phone: phone ?? this.phone,
       campus: campus ?? this.campus,

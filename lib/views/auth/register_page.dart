@@ -82,11 +82,10 @@ class _RegisterPageState extends State<RegisterPage> {
 
     if (res.success) {
       showFyToast(context, '注册成功！', tone: FyTone.ok);
-      // 完善资料后一路退回首页；跳过也在该页内完成
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const CompleteProfilePage()),
-      );
+      // 完善资料后逐级返回登录页与原调用页；跳过也在该页内完成
+      await pushFyPage<void>(context, const CompleteProfilePage());
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
     } else if (res.raw?['status'] == 'already_registered') {
       showFyToast(context, '该手机号已注册，请返回直接登录', tone: FyTone.warn);
     } else {

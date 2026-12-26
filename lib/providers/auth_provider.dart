@@ -49,6 +49,33 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 仅测试使用：模拟已登录的飞扬 JWT 会话（不读写 SharedPreferences / 不发网）。
+  @visibleForTesting
+  void setJwtSessionForTest({
+    String accessToken = 'test-access-token',
+    String refreshToken = 'test-refresh-token',
+  }) {
+    _client.debugSetSession(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      tokenKind: 'jwt',
+    );
+    _isLoggedIn = true;
+    notifyListeners();
+  }
+
+  /// 仅测试使用：模拟旧版 30 天 token 会话（未升级飞扬账号）。
+  @visibleForTesting
+  void setLegacySessionForTest({String accessToken = 'legacy-test-token'}) {
+    _client.debugSetSession(
+      accessToken: accessToken,
+      refreshToken: null,
+      tokenKind: 'legacy',
+    );
+    _isLoggedIn = true;
+    notifyListeners();
+  }
+
   /// 使用中登录态确定失效（legacy 401，或 JWT 续期被 IdP 拒绝）时触发，
   /// 用于展示"登录已过期"全局提示。登录页切换账号等未登录场景不触发。
   Function()? onSessionExpiredHint;
@@ -374,6 +401,80 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// App 内直连发送 IdP 验证码（channel: phone | email），不跳浏览器。
+  /// 返回可直接展示的错误文案，null 表示发送成功。
+  Future<String?> sendFyDirectCode({
+    required String channel,
+    required String account,
+  }) async {
+    try {
+      if (channel == 'email') {
+        await OidcService.sendEmailCode(account);
+      } else {
+        await OidcService.sendSmsCode(account);
+      }
+      startCountdown();
+      return null;
+    } on OidcException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '验证码发送失败，请检查网络后重试';
+    }
+  }
+
+  /// App 内直连登录（不跳网页）：手机号/邮箱 + 验证码经 IdP fy_sms / fy_email
+  /// 直接签发与授权码登录同一套 JWT（15 分钟）+ 轮换 refresh（30 天）。
+  Future<String?> loginWithFyDirect({
+    required String channel,
+    required String account,
+    required String code,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final pair = channel == 'email'
+          ? await OidcService.exchangeEmail(email: account, code: code)
+          : await OidcService.exchangeSms(phone: account, code: code);
+      await _client.setAuthSession(
+        accessToken: pair.accessToken,
+        refreshToken: pair.refreshToken,
+      );
+      await _finishLogin(null);
+      return null;
+    } on OidcException catch (e) {
+      return e.message;
+    } catch (e) {
+      final brief = e.toString().replaceAll(RegExp(r'\s+'), ' ');
+      return brief.length > 100
+          ? '登录失败：${brief.substring(0, 100)}…'
+          : '登录失败：$brief';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// 统一飞扬账号扫码登录（App 内出码页轮询到 confirmed 后调用）：
+  /// 凭 poll_token 换与直连登录同一套 JWT + 轮换 refresh，返回错误文案或 null。
+  Future<String?> loginWithFyQr({required String pollToken}) async {
+    try {
+      final pair = await OidcService.exchangeQr(pollToken: pollToken);
+      await _client.setAuthSession(
+        accessToken: pair.accessToken,
+        refreshToken: pair.refreshToken,
+      );
+      await _finishLogin(null);
+      return null;
+    } on OidcException catch (e) {
+      return e.message;
+    } catch (e) {
+      final brief = e.toString().replaceAll(RegExp(r'\s+'), ' ');
+      return brief.length > 100
+          ? '登录失败：${brief.substring(0, 100)}…'
+          : '登录失败：$brief';
+    }
+  }
+
   /// 统一身份认证登录（P3）：跳系统浏览器完成四通道登录（通行密钥/扫码/邮箱/手机号，
   /// 未注册手机号自动建号），回调授权码换 IdP JWT（15 分钟）+ 轮换 refresh（30 天）。
   /// 返回 null 表示成功；否则返回可直接展示的错误文案（含用户取消）。
@@ -501,6 +602,7 @@ class AuthProvider extends ChangeNotifier {
     final userInfo = await _authService.getUserInfo();
     if (userInfo != null) {
       _user = userInfo;
+      await _saveUserToCache(userInfo);
       notifyListeners();
       unawaited(WidgetSnapshotService.refreshUser());
     }

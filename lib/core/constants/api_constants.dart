@@ -10,6 +10,13 @@ class ApiConstants {
   static const String fyAuthAuthorizeUrl = '$fyAuthBaseUrl/?route=authorize';
   static const String fyAuthTokenUrl = '$fyAuthBaseUrl/?route=token';
   static const String fyAuthRevokeUrl = '$fyAuthBaseUrl/?route=revoke';
+  // App 内直连发码端点（CORS 已开放，Web/原生同口径，不跳浏览器）
+  static const String fyAuthSmsSendUrl = '$fyAuthBaseUrl/?route=sms/send';
+  static const String fyAuthEmailSendUrl = '$fyAuthBaseUrl/?route=email/send';
+  // 统一账号扫码登录（与 IdP 登录页同通道；出码/轮询免鉴权，确认需 Bearer）
+  static const String fyAuthQrCreateUrl = '$fyAuthBaseUrl/?route=qr/create';
+  static const String fyAuthQrConfirmUrl = '$fyAuthBaseUrl/?route=qr/confirm';
+  static const String fyAuthQrPollUrl = '$fyAuthBaseUrl/?route=qr/poll';
   // 公共客户端（无 secret，authorize 侧强制 PKCE；redirect_uri 必须与 IdP 登记逐字一致）
   static const String fyAuthClientId = 'focapp_native';
   static const String fyAuthRedirectUri = 'fyappauth://callback';
@@ -78,6 +85,11 @@ class ApiConstants {
   static const String wikiOrigin = 'https://wiki.feiyang.ac.cn';
   static const String wikiIndex = '/v1/wiki/getIndex';
   static const String wikiSource = '/v1/wiki/getSource';
+
+  // 志愿积分门户（app.feiyang.ac.cn/approval）：服务端已加 Bearer 鉴权，
+  // App 原生直接携带飞扬 access_token 调用，不走 WebView。
+  static const String volunteerApiBase =
+      'https://app.feiyang.ac.cn/approval/api/portal';
 
   /// MkDocs on_post_build 产出的导航/元信息清单。与站点同批发布；
   /// 本地验收可用 --dart-define=WIKI_MANIFEST_URL=http://127.0.0.1:8092/... 覆盖。

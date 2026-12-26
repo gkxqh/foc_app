@@ -118,6 +118,81 @@ class OidcService {
     return res;
   }
 
+  // ─────────────────────── App 内直连登录（不跳网页） ───────────────────────
+
+  /// 发送 IdP 短信验证码（grant_type=fy_sms 的第一步）。
+  static Future<void> sendSmsCode(String phone) =>
+      _sendCode(ApiConstants.fyAuthSmsSendUrl, {'phone': phone.trim()});
+
+  /// 发送 IdP 邮箱验证码（grant_type=fy_email 的第一步）。
+  static Future<void> sendEmailCode(String email) =>
+      _sendCode(ApiConstants.fyAuthEmailSendUrl, {'email': email.trim()});
+
+  /// 手机号 + 验证码直连签发 IdP 令牌对（与浏览器授权码登录同一套 JWT/refresh）。
+  static Future<FyAuthTokenPair> exchangeSms({
+    required String phone,
+    required String code,
+  }) =>
+      _tokenRequest({
+        'grant_type': 'fy_sms',
+        'client_id': ApiConstants.fyAuthClientId,
+        'scope': ApiConstants.fyAuthScope,
+        'phone': phone.trim(),
+        'code': code.trim(),
+      });
+
+  /// 邮箱 + 验证码直连签发 IdP 令牌对。
+  static Future<FyAuthTokenPair> exchangeEmail({
+    required String email,
+    required String code,
+  }) =>
+      _tokenRequest({
+        'grant_type': 'fy_email',
+        'client_id': ApiConstants.fyAuthClientId,
+        'scope': ApiConstants.fyAuthScope,
+        'email': email.trim(),
+        'code': code.trim(),
+      });
+
+  /// 统一账号扫码登录：出码方持 poll_token 在扫码方确认后消费会话，
+  /// 直接签发与授权码登录同一套 JWT + 轮换 refresh（与网页端 qr/verify 同语义）。
+  static Future<FyAuthTokenPair> exchangeQr({required String pollToken}) =>
+      _tokenRequest({
+        'grant_type': 'fy_qr',
+        'client_id': ApiConstants.fyAuthClientId,
+        'scope': ApiConstants.fyAuthScope,
+        'poll_token': pollToken.trim(),
+      });
+
+  static Future<void> _sendCode(
+    String url,
+    Map<String, dynamic> body,
+  ) async {
+    final Response res;
+    try {
+      res = await _dio.post(url, data: body);
+    } on DioException catch (e) {
+      throw OidcException('验证码发送失败（HTTP ${e.response?.statusCode ?? 0}）');
+    }
+    final data = res.data;
+    if (res.statusCode != 200 || data is! Map) {
+      throw OidcException('验证码发送失败（HTTP ${res.statusCode}）');
+    }
+    if (data['success'] == true) return;
+    throw OidcException(_friendlySendCodeError(data['status']?.toString() ?? ''));
+  }
+
+  static String _friendlySendCodeError(String status) => switch (status) {
+    'invalid_phone' => '请输入正确的11位手机号码',
+    'invalid_email' => '请输入正确的邮箱地址',
+    'too_frequent' => '验证码发送过于频繁，请稍后再试',
+    'hourly_limit' => '发送次数已达上限，请稍后再试',
+    'ip_hourly_limit' => '当前网络发送过于频繁，请稍后再试',
+    'sms_failed' => '短信发送失败，请稍后重试',
+    'mail_failed' => '邮件发送失败，请稍后重试',
+    _ => '验证码发送失败（$status），请重试',
+  };
+
   /// 仅测试使用：替换续期实现，避免测试访问真实 IdP。
   @visibleForTesting
   static Future<FyAuthTokenPair> Function(String refreshToken)? refreshOverride;
@@ -237,9 +312,39 @@ class OidcService {
           ? (e.response!.data['error']?.toString() ?? '')
           : '';
       if (code == 400 && err == 'invalid_grant') {
-        // IdP 明确拒绝：refresh 已轮换/过期/被吊销，这个会话救不回来
+        // refresh 被拒 = 会话救不回来；直连登录被拒 = 验证码不对/过期
+        if (body['grant_type'] == 'refresh_token') {
+          throw const OidcException(
+            '登录状态已过期，请重新登录',
+            kind: OidcErrorKind.rejected,
+          );
+        }
+        if (body['grant_type'] == 'fy_qr') {
+          throw const OidcException(
+            '二维码登录已过期，请刷新重试',
+            kind: OidcErrorKind.rejected,
+          );
+        }
         throw const OidcException(
-          '登录状态已过期，请重新登录',
+          '验证码错误或已过期，请重新获取',
+          kind: OidcErrorKind.rejected,
+        );
+      }
+      if (code == 400 && err == 'unregistered') {
+        if (body['grant_type'] == 'fy_email') {
+          throw const OidcException(
+            '该邮箱未绑定飞扬账号：请先用手机号登录，再到账号中心绑定',
+            kind: OidcErrorKind.rejected,
+          );
+        }
+        throw const OidcException(
+          '该账号尚未注册飞扬统一身份，请先注册',
+          kind: OidcErrorKind.rejected,
+        );
+      }
+      if (code == 429 || err == 'slow_down') {
+        throw const OidcException(
+          '尝试过于频繁，请稍后再试',
           kind: OidcErrorKind.rejected,
         );
       }

@@ -38,9 +38,9 @@ class _CompleteProfilePageState extends State<CompleteProfilePage> {
     super.dispose();
   }
 
-  // 保存或跳过后一路退回首页（登录页、注册页随之出栈，Auth 状态已登录）
+  // 保存或跳过后只退出本页，由注册页/登录页逐级回退到原调用页
   void _finish() {
-    Navigator.popUntil(context, (route) => route.isFirst);
+    Navigator.of(context).pop();
   }
 
   void _save() async {

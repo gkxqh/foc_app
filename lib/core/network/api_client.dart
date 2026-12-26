@@ -162,6 +162,18 @@ class ApiClient {
     _dio.httpClientAdapter = adapter;
   }
 
+  /// 仅测试使用：直接设置内存中的登录令牌，不落 SharedPreferences。
+  /// （供 AuthProvider 的测试钩子调用，故不加 @visibleForTesting 限制。）
+  void debugSetSession({
+    required String accessToken,
+    String? refreshToken,
+    String tokenKind = 'jwt',
+  }) {
+    _accessToken = accessToken;
+    _refreshToken = refreshToken;
+    _tokenKind = tokenKind;
+  }
+
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _accessToken = prefs.getString('access_token');

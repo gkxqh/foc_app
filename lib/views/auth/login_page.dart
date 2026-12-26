@@ -10,14 +10,16 @@ import '../../mascot/mascot.dart';
 import '../../models/saved_account.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/passkey_service.dart';
+import 'fy_qr_login_panel.dart';
 import 'privacy_consent.dart';
 import 'qr_login_page.dart';
 import 'register_page.dart';
 
 /// 登录页（P3 统一身份认证）：与 IdP 登录页（account.feiyang.ac.cn）同族，
 /// 直接用飞扬设计系统（fy）。
-/// 层级：飞扬账号登录（红底切角主按钮，唯一入口级）→ 本机保存账号 →
-/// 「其他方式」折叠区（NO.01 短信 / NO.02 扫码 / NO.03 注册，过渡期兜底）。
+/// 层级（对齐 IdP 登录页）：通行密钥（设备支持时单列）→ 统一账号三页签
+/// （手机号 / 邮箱 / 扫码，全部 App 内直连 IdP，不跳网页）→ 本机保存账号 →
+/// 「旧版登录」折叠区（旧版扫码 / 手机号注册，下线预告）。
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -26,13 +28,13 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _accountController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
+  int _tab = 0; // 0=手机号 1=邮箱 2=扫码（统一飞扬账号通道）
   // Web 默认不记住设备；移动端沿用历史默认。读取本地偏好后覆盖。
   bool _rememberLogin = !kIsWeb;
   bool _fyLoading = false;
-  bool _othersOpen = false; // 「其他方式」折叠区默认收起
-  bool _smsOpen = false; // NO.01 短信表单展开
+  bool _legacyOpen = false; // 「旧版登录」折叠区默认收起
   // 应用内通行密钥直连（Android 原生，非浏览器通道）；设备不支持则不显示入口
   bool _passkeyAvailable = false;
   bool _passkeyLoading = false;
@@ -70,7 +72,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
-    _phoneController.dispose();
+    _accountController.dispose();
     _codeController.dispose();
     super.dispose();
   }
@@ -116,19 +118,66 @@ class _LoginPageState extends State<LoginPage> {
   // 首次登录前展示个人信息收集与使用声明（合规要求，与注册页共用）
   Future<bool> _ensurePrivacyAgreed() => ensurePrivacyAgreed(context);
 
-  // 统一身份认证登录（主入口）：系统浏览器四通道，未注册自动建号
+  bool get _isPhoneChannel => _tab == 0;
+
+  /// 切换登录页签；进入扫码前先确认隐私声明（首次登录合规要求）。
+  Future<void> _setTab(int next) async {
+    if (next == _tab) return;
+    if (next == 2 && !await _ensurePrivacyAgreed()) return;
+    if (!mounted) return;
+    setState(() {
+      _tab = next;
+      _codeController.clear();
+    });
+  }
+
+  void _completeLogin() {
+    showFyToast(context, '登录成功！', tone: FyTone.ok);
+    Navigator.pop(context);
+  }
+
+  String? _validateAccount() {
+    final account = _accountController.text.trim();
+    if (_isPhoneChannel) {
+      return RegExp(r'^1\d{10}$').hasMatch(account)
+          ? null
+          : '请输入正确的11位手机号码';
+    }
+    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(account)
+        ? null
+        : '请输入正确的邮箱地址';
+  }
+
+  // 统一身份认证登录（主入口）：App 内直连 IdP，不跳浏览器
   Future<void> _fyLogin() async {
     if (_fyLoading) return;
+    final accountErr = _validateAccount();
+    if (accountErr != null) {
+      showFyToast(context, accountErr, tone: FyTone.danger);
+      return;
+    }
+    final code = _codeController.text.trim();
+    if (code.isEmpty) {
+      showFyToast(
+        context,
+        _isPhoneChannel ? '请输入短信验证码' : '请输入邮箱验证码',
+        tone: FyTone.danger,
+      );
+      return;
+    }
     if (!await _ensurePrivacyAgreed()) return;
     if (!mounted) return;
     setState(() => _fyLoading = true);
-    final err = await context.read<AuthProvider>().loginWithFyAuth();
+    final err = await context.read<AuthProvider>().loginWithFyDirect(
+      channel: _isPhoneChannel ? 'phone' : 'email',
+      account: _accountController.text.trim(),
+      code: code,
+    );
     if (!mounted) return;
     setState(() => _fyLoading = false);
     if (err == null) {
-      showFyToast(context, '登录成功！', tone: FyTone.ok);
-      Navigator.pop(context);
-    } else if (err != '已取消登录') {
+      _completeLogin();
+    } else {
       showFyToast(context, err, tone: FyTone.danger);
     }
   }
@@ -144,70 +193,37 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
     setState(() => _passkeyLoading = false);
     if (err == null) {
-      showFyToast(context, '登录成功！', tone: FyTone.ok);
-      Navigator.pop(context);
+      _completeLogin();
     } else if (err != '已取消登录') {
       showFyToast(context, err, tone: FyTone.danger);
     }
   }
 
-  // 扫码登录：用已登录设备扫码授权（过渡期兜底通道）
-  Future<void> _openQrLogin() async {    if (!await _ensurePrivacyAgreed()) return;
-    if (!mounted) return;
-    final ok = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const QrLoginPage()),
-    );
-    if (!mounted || ok != true) return;
-    showFyToast(context, '登录成功！', tone: FyTone.ok);
-    Navigator.pop(context);
-  }
-
-  Future<void> _sendCode() async {
-    final phone = _phoneController.text.trim();
-    if (!RegExp(r'^\d{11}$').hasMatch(phone)) {
-      showFyToast(context, '请输入正确的11位手机号码', tone: FyTone.danger);
-      return;
-    }
-
-    final auth = context.read<AuthProvider>();
-    final res = await auth.sendSmsCode(phone);
-
-    if (!mounted) return;
-
-    if (res.success) {
-      showFyToast(context, '验证码已发送，请注意查收', tone: FyTone.ok);
-    } else {
-      showFyToast(context, res.message ?? '验证码发送失败', tone: FyTone.danger);
-    }
-  }
-
-  // 短信验证码登录（过渡期兜底通道）
-  Future<void> _smsLogin() async {
-    final phone = _phoneController.text.trim();
-    final code = _codeController.text.trim();
-
-    if (phone.isEmpty) {
-      showFyToast(context, '请填写手机号码', tone: FyTone.danger);
-      return;
-    }
-    if (code.isEmpty) {
-      showFyToast(context, '请输入短信验证码', tone: FyTone.danger);
-      return;
-    }
-
+  // 旧版扫码登录：走云上飞扬旧接口（仅保留在「旧版登录」折叠区）
+  Future<void> _openLegacyQrLogin() async {
     if (!await _ensurePrivacyAgreed()) return;
     if (!mounted) return;
+    final ok = await pushFyPage<bool>(context, const QrLoginPage());
+    if (!mounted || ok != true) return;
+    _completeLogin();
+  }
 
-    final auth = context.read<AuthProvider>();
-    final ok = await auth.verifyAndLogin(phone, code);
+  // App 内直连发送 IdP 验证码（手机号 / 邮箱）
+  Future<void> _sendCode(AuthProvider auth) async {
+    final accountErr = _validateAccount();
+    if (accountErr != null) {
+      showFyToast(context, accountErr, tone: FyTone.danger);
+      return;
+    }
+    final err = await auth.sendFyDirectCode(
+      channel: _isPhoneChannel ? 'phone' : 'email',
+      account: _accountController.text.trim(),
+    );
     if (!mounted) return;
-
-    if (ok) {
-      showFyToast(context, '登录成功！', tone: FyTone.ok);
-      Navigator.pop(context);
+    if (err == null) {
+      showFyToast(context, '验证码已发送，请注意查收', tone: FyTone.ok);
     } else {
-      showFyToast(context, '验证码错误或登录失败', tone: FyTone.danger);
+      showFyToast(context, err, tone: FyTone.danger);
     }
   }
 
@@ -215,10 +231,12 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _openRegister() async {
     if (!await _ensurePrivacyAgreed()) return;
     if (!mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const RegisterPage()),
-    );
+    final ok = await pushFyPage<bool>(context, const RegisterPage());
+    if (!mounted) return;
+    if (ok == true) {
+      Navigator.of(context).pop();
+      return;
+    }
     await _loadSavedAccounts();
   }
 
@@ -292,32 +310,30 @@ class _LoginPageState extends State<LoginPage> {
                                   ),
                                   const SizedBox(height: 32),
 
-                                  // 主入口：飞扬账号登录（红底切角）
-                                  FyButton(
-                                    '飞扬账号登录',
-                                    large: true,
-                                    expand: true,
-                                    busy: _fyLoading,
-                                    onPressed: _fyLogin,
-                                  ),
+                                  // 主入口：统一飞扬账号（对齐 IdP 登录页）
                                   // 应用内通行密钥直连：仅设备可用时出现（Android 原生）
                                   if (_passkeyAvailable) ...[
-                                    const SizedBox(height: 10),
                                     FyButton(
-                                      '通行密钥直接登录',
-                                      kind: FyButtonKind.ghost,
+                                      '使用通行密钥登录',
+                                      large: true,
                                       expand: true,
                                       busy: _passkeyLoading,
                                       onPressed: _passkeyLogin,
                                     ),
+                                    const SizedBox(height: 12),
+                                    const FyDivider(label: '或使用'),
                                   ],
-                                  const SizedBox(height: 10),
-                                  Center(
-                                    child: FyMono(
-                                      '通行密钥 / 扫码 / 邮箱 / 手机号 · 未注册自动创建账号',
-                                      size: 11,
-                                    ),
+                                  const SizedBox(height: 12),
+                                  FySegmented(
+                                    options: const ['手机号', '邮箱', '扫码'],
+                                    current: _tab,
+                                    onChanged: (i) => _setTab(i),
                                   ),
+                                  const SizedBox(height: 12),
+                                  if (_tab == 2)
+                                    FyQrLoginPanel(onLoggedIn: _completeLogin)
+                                  else
+                                    _fyForm(context, auth),
                                   const SizedBox(height: 14),
 
                                   // 全局记住设备：对统一登录、短信、扫码、注册都生效。
@@ -376,47 +392,59 @@ class _LoginPageState extends State<LoginPage> {
                                     const SizedBox(height: 12),
                                   ],
 
-                                  // 「其他方式」折叠区
+                                  // 「旧版登录」折叠区（旧版扫码 / 手机号注册，下线预告）
                                   FyDivider(
-                                    label: '其他方式',
-                                    expanded: _othersOpen,
+                                    label: '旧版登录',
+                                    expanded: _legacyOpen,
                                     onTap: () => setState(
-                                      () => _othersOpen = !_othersOpen,
+                                      () => _legacyOpen = !_legacyOpen,
                                     ),
                                   ),
-                                  if (_othersOpen) ...[
+                                  if (_legacyOpen) ...[
+                                    const SizedBox(height: 8),
+                                    FyPanel(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      accentEdge: true,
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 1,
+                                            ),
+                                            child: Icon(
+                                              Icons.warning_amber_rounded,
+                                              size: 15,
+                                              color: c.warn,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              '此方式将在后续版本中下线，请及时迁移至统一飞扬账号',
+                                              style: FyType.text(
+                                                12,
+                                                color: c.warn,
+                                                height: 1.5,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                     const SizedBox(height: 4),
                                     FyNumberedRow(
                                       no: 'NO.01',
                                       accentNo: true,
-                                      title: '短信验证码登录',
-                                      // 换成上下箭头：这一行是折叠开关，不是跳转
-                                      trailing: Icon(
-                                        _smsOpen
-                                            ? Icons.expand_less
-                                            : Icons.expand_more,
-                                        size: 18,
-                                        color: c.dim,
-                                      ),
-                                      onTap: () =>
-                                          setState(() => _smsOpen = !_smsOpen),
+                                      title: '扫码登录',
+                                      onTap: _openLegacyQrLogin,
                                     ),
-                                    if (_smsOpen)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          top: 8,
-                                          bottom: 14,
-                                        ),
-                                        child: _smsForm(context, auth),
-                                      ),
                                     FyNumberedRow(
                                       no: 'NO.02',
-                                      accentNo: true,
-                                      title: '扫码登录',
-                                      onTap: _openQrLogin,
-                                    ),
-                                    FyNumberedRow(
-                                      no: 'NO.03',
                                       accentNo: true,
                                       title: '手机号注册',
                                       onTap: _openRegister,
@@ -446,22 +474,37 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  /// 短信验证码表单（其他方式 NO.01 展开；过渡期兜底通道）。
+  /// 飞扬账号登录表单（App 内直连 IdP：手机号/邮箱 + 验证码，不跳网页）。
   /// 输入框的直角、细线、聚焦强调色由主题统一提供。
-  Widget _smsForm(BuildContext context, AuthProvider auth) {
+  Widget _fyForm(BuildContext context, AuthProvider auth) {
+    final isPhone = _isPhoneChannel;
+    final c = FyColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
-          controller: _phoneController,
-          keyboardType: TextInputType.phone,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(11),
-          ],
-          decoration: const InputDecoration(
-            labelText: '手机号码',
-            prefixIcon: Icon(Icons.phone_android_rounded, size: 19),
+          controller: _accountController,
+          keyboardType: isPhone
+              ? TextInputType.phone
+              : TextInputType.emailAddress,
+          inputFormatters: isPhone
+              ? [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(11),
+                ]
+              : [LengthLimitingTextInputFormatter(128)],
+          decoration: InputDecoration(
+            labelText: isPhone ? '手机号码' : '飞扬邮箱',
+            helperText: isPhone
+                ? '未注册的手机号验证后将自动创建账号'
+                : '邮箱需先绑定飞扬账号',
+            helperStyle: FyType.text(11, color: c.dim),
+            prefixIcon: Icon(
+              isPhone
+                  ? Icons.phone_android_rounded
+                  : Icons.mail_outline_rounded,
+              size: 19,
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -471,8 +514,12 @@ class _LoginPageState extends State<LoginPage> {
               child: TextField(
                 controller: _codeController,
                 keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
                 decoration: InputDecoration(
-                  labelText: '短信验证码',
+                  labelText: _isPhoneChannel ? '短信验证码' : '邮箱验证码',
                   prefixIcon: const Icon(Icons.lock_clock_outlined, size: 19),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.content_paste_rounded, size: 17),
@@ -481,10 +528,14 @@ class _LoginPageState extends State<LoginPage> {
                       final data = await Clipboard.getData('text/plain');
                       if (!context.mounted) return;
                       final code = data?.text?.trim() ?? '';
-                      if (RegExp(r'^\d{4,6}$').hasMatch(code)) {
+                      if (RegExp(r'^\d{6}$').hasMatch(code)) {
                         _codeController.text = code;
                       } else {
-                        showFyToast(context, '剪贴板中没有可用的验证码', tone: FyTone.warn);
+                        showFyToast(
+                          context,
+                          '剪贴板中没有可用的验证码',
+                          tone: FyTone.warn,
+                        );
                       }
                     },
                   ),
@@ -499,20 +550,18 @@ class _LoginPageState extends State<LoginPage> {
                 kind: FyButtonKind.ghost,
                 large: true,
                 expand: true,
-                onPressed: auth.isCountingDown ? null : _sendCode,
+                onPressed: auth.isCountingDown ? null : () => _sendCode(auth),
               ),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        // 幽灵按钮：视觉重量低于统一登录（过渡期兜底通道）
         FyButton(
-          '验证码登录',
-          kind: FyButtonKind.ghost,
+          '登录',
           large: true,
           expand: true,
-          busy: auth.isLoading,
-          onPressed: _smsLogin,
+          busy: _fyLoading,
+          onPressed: _fyLogin,
         ),
       ],
     );
