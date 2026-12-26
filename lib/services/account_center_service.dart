@@ -110,6 +110,11 @@ class AccountCenterService {
   Future<Map<String, dynamic>> emailBind(String email, String code) =>
       _call('email/bind', {'email': email, 'code': code});
 
+  // ─────────────── 微信绑定 ───────────────
+
+  /// 解绑当前账号的微信小程序绑定（服务端要求已绑定手机号）
+  Future<Map<String, dynamic>> unbindWechat() => _call('account/unbind_wechat');
+
   // ─────────────── 通行密钥 ───────────────
 
   /// 通行密钥列表：passkeys[{id,name,backup_eligible,last_used_at,created_at}]

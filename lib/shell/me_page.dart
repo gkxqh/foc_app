@@ -156,25 +156,26 @@ class MePage extends StatelessWidget {
                         en: 'ACCOUNT',
                         cn: '账号',
                         children: [
-                          FyActionRow(
-                            '个人设置',
-                            meta: '修改个人资料',
-                            first: true,
-                            onTap: () => _requireLogin(
-                              context,
-                              (_) => const SettingsPage(),
-                            ),
-                          ),
                           // 新版定位：触达飞扬全部线上服务的入口。
-                          // 账号中心原生内嵌，不再跳 account.feiyang.ac.cn
+                          // 资料、头像、手机、邮箱、通行密钥、设备管理统一收口到账号与安全
                           FyActionRow(
                             '账号与安全',
-                            meta: '资料 / 邮箱 / 通行密钥 / 设备管理',
+                            meta: '资料 / 头像 / 手机 / 邮箱等',
+                            first: true,
                             onTap: () => _requireLogin(
                               context,
                               (_) => const AccountPage(),
                             ),
                           ),
+                          if (auth.isTechnician)
+                            FyActionRow(
+                              '接单意愿设置',
+                              meta: '意向 / 上限 / 跨校区',
+                              onTap: () => _requireLogin(
+                                context,
+                                (_) => const SettingsPage(),
+                              ),
+                            ),
                           if (auth.isLoggedIn && !auth.isJwtAccount)
                             FyActionRow(
                               '升级飞扬账号',
@@ -203,6 +204,17 @@ class MePage extends StatelessWidget {
                             first: true,
                             onTap: () =>
                                 pushFyPage(context, const AppSettingsPage()),
+                          ),
+                          FyActionRow(
+                            '联系客服',
+                            meta: auth.isTechnician ? '技术员群联系管理员' : '会员群联系管理员',
+                            onTap: () => showFyToast(
+                              context,
+                              auth.isTechnician
+                                  ? '请在技术员群中联系群主或管理员'
+                                  : '请在会员群中联系群主或管理员',
+                              tone: FyTone.info,
+                            ),
                           ),
                           FyActionRow(
                             '关于云上飞扬',
@@ -254,16 +266,12 @@ class MePage extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              FyTag(
-                switch (user?.role) {
-                  'technician' => '技术员',
-                  'admin' => '管理员',
-                  _ => '普通用户',
-                },
-                tone: user?.role == 'technician' || user?.role == 'admin'
-                    ? FyTone.accent
-                    : FyTone.neutral,
-              ),
+              if (user?.isAdmin == true)
+                const FyTag('管理员', tone: FyTone.accent),
+              if (user?.isTechnician == true)
+                const FyTag('技术员', tone: FyTone.accent),
+              if (user?.isAdmin != true && user?.isTechnician != true)
+                const FyTag('普通用户', tone: FyTone.neutral),
               if (user?.campus.isNotEmpty == true) FyTag(user!.campus),
             ],
           ),
