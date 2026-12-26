@@ -5,6 +5,7 @@ import '../views/activity/activity_page.dart';
 import '../views/tickets/tickets_page.dart';
 import '../views/overhaul/overhaul_home_page.dart';
 import '../views/toolbox/toolbox_page.dart';
+import '../views/volunteer/volunteer_page.dart';
 import '../views/wiki/wiki_home_page.dart';
 
 /// 「服务」页的一个条目。
@@ -33,8 +34,8 @@ class FyService {
 /// 全部服务，按展示顺序。
 ///
 /// 报修与工单、大修、工具箱、活动目前指向尚未重建的旧页面，
-/// 各模块重建后把 `open` 换成新页面即可。志愿积分（2.2）、Wiki（2.1）、
-/// 论坛是预留位，模块做完再把 [FyService.released] 置为真。
+/// 各模块重建后把 `open` 换成新页面即可。论坛是预留位，模块做完再把
+/// [FyService.released] 置为真；志愿积分（一期只读）与 Wiki 已开放。
 List<FyService> fyServices() => [
   FyService(
     en: 'REPAIR & TICKETS',
@@ -69,9 +70,8 @@ List<FyService> fyServices() => [
   FyService(
     en: 'VOLUNTEER POINTS',
     zh: '志愿积分',
-    subtitle: '志愿时长、申请与审批',
-    released: false,
-    open: (context) => const SizedBox.shrink(),
+    subtitle: '志愿时长、积分明细与审批进度',
+    open: (context) => const VolunteerPage(),
   ),
   FyService(
     en: 'FORUM',
