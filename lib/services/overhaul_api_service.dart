@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -62,6 +62,9 @@ class OverhaulApiService {
   ];
 
   OverhaulAuthState? get authState => _auth;
+
+  @visibleForTesting
+  Dio get debugDio => _dio;
 
   /// 启动时恢复状态并静默重登；顺带清除旧版本遗留的值班码/账密存档
   Future<void> restoreSession() async {
@@ -374,7 +377,9 @@ class OverhaulApiService {
     if (station != null && station.isNotEmpty) payload['station'] = station;
     final res = await post<Map<String, dynamic>>('staff.auto_login', payload);
     if (res.success) {
-      await clearStaffSession();
+      // 仅清理旧版值班码/账密遗留键，绝不能调用 clearStaffSession() 清空刚收到的会话 cookie
+      final prefs = await SharedPreferences.getInstance();
+      await _removeLegacyStaffKeys(prefs);
       await refreshAuth(silent: true);
     }
     return ApiResponse<OverhaulStaffLoginResult>(
